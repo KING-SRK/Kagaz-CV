@@ -6,6 +6,10 @@ import ModernTemplate from "./templates/ModernTemplate";
 import ClassicTemplate from "./templates/ClassicTemplate";
 import MonoTemplate from "./templates/MonoTemplate";
 import MinimalTemplate from "./templates/MinimalTemplate";
+import ExecutiveTemplate from "./templates/ExecutiveTemplate";
+import CreativeTemplate from "./templates/CreativeTemplate";
+import NoirYellowTemplate from "./templates/NoirYellowTemplate";
+import StudioCanvasTemplate from "./templates/StudioCanvasTemplate";
 
 interface Props {
   data: CvData;
@@ -103,7 +107,7 @@ export const SAMPLE_CV_DATA: CvData = {
 };
 
 export function getResolvedCvData(data: CvData): CvData {
-  // যেসব আইটেমে কোনো লেখা নেই, সেগুলো ফিল্টার করে বাদ দেওয়া হচ্ছে
+  // যেসব আইটেমে কোনো লেখা নেই, সেগুলো ফিল্টার করে বাদ দেওয়া হচ্ছে
   const validExperience = (data.experience || []).filter(
     (exp) =>
       exp.designation?.trim() ||
@@ -183,7 +187,7 @@ export function getResolvedCvData(data: CvData): CvData {
     };
   }
 
-  // ইউজার লেখা শুরু করলে শুধুমাত্র তার দেওয়া আসল ডেটাই দেখাবে, ফাঁকাগুলো দেখাবে না
+  // ইউজার লেখা শুরু করলে শুধুমাত্র তার দেওয়া আসল ডেটাই দেখাবে, ফাঁকাগুলো দেখাবে না
   const hasPersonalDetails = Boolean(
     data.personalDetails?.dob?.trim() ||
     data.personalDetails?.gender?.trim() ||
@@ -283,6 +287,14 @@ export default function CvPreview({ data, template }: Props) {
       return <MonoTemplate rawData={data} />;
     case "minimal":
       return <MinimalTemplate rawData={data} />;
+    case "executive":
+      return <ExecutiveTemplate rawData={data} />;
+    case "creative":
+      return <CreativeTemplate rawData={data} />;
+    case "noir":
+      return <NoirYellowTemplate rawData={data} />;
+    case "canvas":
+      return <StudioCanvasTemplate rawData={data} />;
     case "modern":
     default:
       return <ModernTemplate rawData={data} />;

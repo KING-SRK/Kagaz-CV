@@ -1,6 +1,14 @@
 // app/create-cv/types.ts
 
-export type CvTemplateType = "classic" | "modern" | "mono" | "minimal";
+export type CvTemplateType =
+  | "modern"
+  | "classic"
+  | "mono"
+  | "minimal"
+  | "executive"
+  | "creative"
+  | "noir"
+  | "canvas";
 
 export interface CvExperience {
   id: string;

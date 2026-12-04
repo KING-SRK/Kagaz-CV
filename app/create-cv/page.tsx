@@ -2,7 +2,15 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
-import { Download, Loader2, RotateCcw } from "lucide-react";
+import { motion, AnimatePresence } from "motion/react";
+import {
+  Download,
+  Loader2,
+  RotateCcw,
+  FileEdit,
+  LayoutTemplate,
+  Eye,
+} from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import {
   CvData,
@@ -16,18 +24,51 @@ import StyleSwitcher from "./components/StyleSwitcher";
 
 const A4_BASE_WIDTH = 794; // 210mm at ~96dpi
 
+const tabContentVariants = {
+  enter: (direction: number) => ({
+    x: direction > 0 ? 24 : -24,
+    opacity: 0,
+    filter: "blur(3px)",
+  }),
+  center: {
+    x: 0,
+    opacity: 1,
+    filter: "blur(0px)",
+  },
+  exit: (direction: number) => ({
+    x: direction < 0 ? 24 : -24,
+    opacity: 0,
+    filter: "blur(3px)",
+  }),
+};
+
 export default function CreateCvPage() {
   const [cvData, setCvData] = useState<CvData>(EMPTY_CV_DATA);
   const [template, setTemplate] = useState<CvTemplateType>("modern");
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [hasSutraNetAccount, setHasSutraNetAccount] = useState(false);
-  const [mobileView, setMobileView] = useState<"editor" | "preview">("editor");
+
+  // ডেস্কটপের বাম প্যানেলের ট্যাব ও মোশন ডিরেকশন
+  const [leftTab, setLeftTab] = useState<"details" | "templates">("details");
+  const [leftDirection, setLeftDirection] = useState<number>(1);
+
+  // মোবাইলের ৩টি ট্যাব: ফর্ম | ডিজাইন | প্রিভিউ
+  const [mobileView, setMobileView] = useState<
+    "editor" | "templates" | "preview"
+  >("editor");
+
   const [isPrinting, setIsPrinting] = useState(false);
   const [statsRefreshKey, setStatsRefreshKey] = useState(0);
 
   // ডাইনামিক অটো-স্কেল রেফারেন্স ও স্টেট
   const previewContainerRef = useRef<HTMLDivElement>(null);
   const [previewScale, setPreviewScale] = useState(1);
+
+  const switchDesktopTab = (nextTab: "details" | "templates") => {
+    if (nextTab === leftTab) return;
+    setLeftDirection(nextTab === "templates" ? 1 : -1);
+    setLeftTab(nextTab);
+  };
 
   const fetchSutraNetData = useCallback(async () => {
     const activeId =
@@ -161,7 +202,6 @@ export default function CreateCvPage() {
   const handleDownloadPdf = () => {
     setIsPrinting(true);
 
-    // নাম লেখা থাকলে বা লগইন করা থাকলে সাথে সাথে কাউন্ট সেভ করা
     const trimmedName = cvData.fullName.trim();
     if (trimmedName || hasSutraNetAccount) {
       const identityKey = trimmedName
@@ -279,30 +319,42 @@ export default function CreateCvPage() {
         }
       `}</style>
 
-      {/* 📱 স্টিকি মোবাইল ভিউ সুইচার */}
-      <div className="sticky top-16 z-30 flex lg:hidden bg-white border-b border-neutral-300 px-3 sm:px-4 py-2 gap-2 shadow-xs print:hidden">
-        <button
-          type="button"
-          onClick={() => setMobileView("editor")}
-          className={`flex-1 py-2 text-[11px] font-mono uppercase rounded-xs border transition-colors cursor-pointer ${
-            mobileView === "editor"
-              ? "bg-neutral-900 text-white border-neutral-900 font-bold"
-              : "bg-white text-neutral-700 border-neutral-300"
-          }`}
-        >
-          Edit Sections
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobileView("preview")}
-          className={`flex-1 py-2 text-[11px] font-mono uppercase rounded-xs border transition-colors cursor-pointer ${
-            mobileView === "preview"
-              ? "bg-neutral-900 text-white border-neutral-900 font-bold"
-              : "bg-white text-neutral-700 border-neutral-300"
-          }`}
-        >
-          Live CV Preview
-        </button>
+      {/* 📱 স্টিকি মোবাইল ভিউ সুইচার (Motion Sliding Indicator সহ) */}
+      <div className="sticky top-16 z-30 flex lg:hidden bg-white border-b border-neutral-300 px-3 sm:px-4 py-2 shadow-xs print:hidden">
+        <div className="relative flex w-full bg-neutral-100 border border-neutral-200 p-1 rounded-xs">
+          {(
+            [
+              { id: "editor", label: "Details", icon: FileEdit },
+              { id: "templates", label: "Designs", icon: LayoutTemplate },
+              { id: "preview", label: "Preview", icon: Eye },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const isActive = mobileView === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setMobileView(tab.id)}
+                className={`relative z-10 flex-1 inline-flex items-center justify-center gap-1 py-1.5 text-[10.5px] font-mono uppercase rounded-xs transition-colors duration-200 cursor-pointer ${
+                  isActive
+                    ? "text-white font-bold"
+                    : "text-neutral-600 hover:text-neutral-950"
+                }`}
+              >
+                {isActive && (
+                  <motion.div
+                    layoutId="cvMobileTabIndicator"
+                    transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                    className="absolute inset-0 bg-neutral-950 rounded-xs shadow-2xs"
+                  />
+                )}
+                <Icon className="relative z-20 h-3 w-3 shrink-0" />
+                <span className="relative z-20">{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* MAIN WORKSPACE */}
@@ -315,39 +367,143 @@ export default function CreateCvPage() {
         </div>
       ) : (
         <div className="w-full mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 lg:h-[calc(100vh-80px)] lg:overflow-hidden print:block print:w-full print:h-auto print:overflow-visible print:p-0 print:m-0">
-          {/* LEFT PANEL: STYLE SWITCHER + EDITOR */}
+          {/* LEFT PANEL: DESKTOP MODE TABS (DETAILS vs TEMPLATES) */}
           <div
             className={`w-full min-w-0 lg:col-span-5 lg:h-full lg:overflow-y-auto thin-scrollbar lg:pr-2 pb-24 space-y-3 sm:space-y-4 print:hidden ${
               mobileView === "preview" ? "hidden lg:block" : "block"
             }`}
           >
-            <div className="hidden lg:block">
-              <StyleSwitcher
-                value={template}
-                onChange={setTemplate}
-                refreshKey={statsRefreshKey}
-              />
+            {/* 🖥️ ডেস্কটপের বাম প্যানেলের স্লাইডিং ট্যাব বার */}
+            <div className="hidden lg:block sticky top-0 z-20 bg-neutral-100/90 backdrop-blur-xs pt-0.5 pb-1">
+              <div className="relative grid grid-cols-2 p-1 bg-white border border-neutral-300 rounded-xs shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => switchDesktopTab("details")}
+                  className={`relative z-10 flex items-center justify-center gap-1.5 py-2 text-xs font-mono uppercase tracking-wider rounded-xs transition-colors duration-200 cursor-pointer ${
+                    leftTab === "details"
+                      ? "text-white font-bold"
+                      : "text-neutral-600 hover:text-neutral-950"
+                  }`}
+                >
+                  {leftTab === "details" && (
+                    <motion.div
+                      layoutId="cvDesktopTabIndicator"
+                      transition={{
+                        type: "spring",
+                        stiffness: 450,
+                        damping: 32,
+                      }}
+                      className="absolute inset-0 bg-neutral-950 rounded-xs shadow-xs"
+                    />
+                  )}
+                  <FileEdit className="relative z-20 h-3.5 w-3.5" />
+                  <span className="relative z-20">Edit Details</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => switchDesktopTab("templates")}
+                  className={`relative z-10 flex items-center justify-center gap-1.5 py-2 text-xs font-mono uppercase tracking-wider rounded-xs transition-colors duration-200 cursor-pointer ${
+                    leftTab === "templates"
+                      ? "text-white font-bold"
+                      : "text-neutral-600 hover:text-neutral-950"
+                  }`}
+                >
+                  {leftTab === "templates" && (
+                    <motion.div
+                      layoutId="cvDesktopTabIndicator"
+                      transition={{
+                        type: "spring",
+                        stiffness: 450,
+                        damping: 32,
+                      }}
+                      className="absolute inset-0 bg-neutral-950 rounded-xs shadow-xs"
+                    />
+                  )}
+                  <LayoutTemplate className="relative z-20 h-3.5 w-3.5" />
+                  <span className="relative z-20">Templates</span>
+                </button>
+              </div>
             </div>
 
-            <CvEditorPanel cvData={cvData} setCvData={setCvData} />
+            {/* 🖥️ ডেস্কটপ কন্টেন্ট স্মুথ অ্যানিমেশন সহ সুইচিং */}
+            <div className="hidden lg:block overflow-x-clip">
+              <AnimatePresence
+                mode="wait"
+                custom={leftDirection}
+                initial={false}
+              >
+                <motion.div
+                  key={leftTab}
+                  custom={leftDirection}
+                  variants={tabContentVariants}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
+                  transition={{
+                    x: { type: "spring", stiffness: 380, damping: 30 },
+                    opacity: { duration: 0.18 },
+                    filter: { duration: 0.18 },
+                  }}
+                >
+                  {leftTab === "details" ? (
+                    <CvEditorPanel cvData={cvData} setCvData={setCvData} />
+                  ) : (
+                    <StyleSwitcher
+                      value={template}
+                      onChange={setTemplate}
+                      refreshKey={statsRefreshKey}
+                      previewData={cvData}
+                    />
+                  )}
+                </motion.div>
+              </AnimatePresence>
+            </div>
+
+            {/* 📱 মোবাইল কন্টেন্ট স্মুথ অ্যানিমেশন সহ সুইচিং */}
+            <div className="block lg:hidden overflow-x-clip">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={mobileView}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.18 }}
+                >
+                  {mobileView === "editor" && (
+                    <CvEditorPanel cvData={cvData} setCvData={setCvData} />
+                  )}
+                  {mobileView === "templates" && (
+                    <div className="space-y-3">
+                      <StyleSwitcher
+                        value={template}
+                        onChange={(newTpl) => {
+                          setTemplate(newTpl);
+                        }}
+                        refreshKey={statsRefreshKey}
+                        previewData={cvData}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setMobileView("preview")}
+                        className="w-full py-2.5 bg-neutral-900 text-white text-xs font-mono uppercase tracking-wider rounded-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Eye className="h-3.5 w-3.5 text-emerald-400" />
+                        <span>See Selected Design Preview</span>
+                      </button>
+                    </div>
+                  )}
+                </motion.div>
+              </AnimatePresence>
+            </div>
           </div>
 
-          {/* RIGHT PANEL: MOBILE PREVIEW STYLE SWITCHER + DYNAMIC AUTO-FIT A4 PAPER */}
+          {/* RIGHT PANEL: DYNAMIC AUTO-FIT A4 PAPER */}
           <div
             className={`w-full min-w-0 lg:col-span-7 lg:h-full lg:overflow-y-auto thin-scrollbar flex-col items-center pb-4 print:block print:w-full print:h-auto print:overflow-visible print:p-0 print:m-0 ${
-              mobileView === "editor" ? "hidden lg:flex" : "flex"
+              mobileView === "preview" ? "flex" : "hidden lg:flex"
             }`}
           >
-            {mobileView === "preview" && (
-              <div className="w-full max-w-198.5 mb-2.5 block lg:hidden print:hidden">
-                <StyleSwitcher
-                  value={template}
-                  onChange={setTemplate}
-                  refreshKey={statsRefreshKey}
-                />
-              </div>
-            )}
-
             <div
               ref={previewContainerRef}
               className="w-full flex justify-center overflow-x-hidden print:block print:w-full print:h-auto print:overflow-visible"
