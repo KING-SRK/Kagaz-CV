@@ -265,7 +265,7 @@ export default function CreateCvPage() {
       <style jsx global>{`
         @page {
           size: A4 portrait;
-          margin: 0;
+          margin: 5mm;
         }
         @media print {
           html,
@@ -290,13 +290,13 @@ export default function CreateCvPage() {
             position: static !important;
             width: 100% !important;
             max-width: 100% !important;
-            min-height: 297mm !important;
+            min-height: 287mm !important;
             margin: 0 !important;
-            padding: 12mm 14mm !important;
-            border: none !important;
+            padding: 0 !important;
+            border: 1px solid #e5e5e5 !important;
             box-shadow: none !important;
             transform: none !important;
-            background: #ffffff !important;
+            zoom: 1 !important;
           }
         }
         .thin-scrollbar::-webkit-scrollbar {
@@ -509,10 +509,8 @@ export default function CreateCvPage() {
               className="w-full flex justify-center overflow-x-hidden print:block print:w-full print:h-auto print:overflow-visible"
             >
               <div
-                className="w-198.5 max-w-none origin-top shrink-0 print:w-full"
-                style={{
-                  zoom: effectiveScale,
-                }}
+                className="w-198.5 max-w-none origin-top shrink-0 print:w-[210mm] print:zoom-100"
+                style={isPrinting ? undefined : { zoom: previewScale }}
               >
                 <CvPreview data={cvData} template={template} />
               </div>
