@@ -4,6 +4,7 @@ import "./globals.css";
 import { Suspense } from "react";
 import Navbar from "@/components/common/Navbar";
 import Footer from "@/components/common/Footer";
+import AnalyticsTracker from "@/components/AnalyticsTracker";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -164,6 +165,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </Suspense>
         <main className="flex-1">{children}</main>
         <Footer />
+
+        <Footer />
+
+        {/* 🚀 Grow Tech Custom Analytics */}
+        <Suspense fallback={null}>
+          <AnalyticsTracker site="sutranet" />
+        </Suspense>
       </body>
     </html>
   );
