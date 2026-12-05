@@ -33,8 +33,10 @@ export default function HeroSection() {
               transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
               className="text-3xl sm:text-5xl md:text-6xl xl:text-7xl font-light tracking-tight leading-[1.06] text-neutral-950 font-serif"
             >
-              Paper CV. <br />
-              <span className="italic font-normal">Alive with dynamic QR.</span>
+              Digital Identity &amp; CV.{" "}
+              <span className="italic font-normal block">
+                Alive with dynamic QR.
+              </span>
             </motion.h1>
 
             <motion.p
