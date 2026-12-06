@@ -34,6 +34,7 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [totalUsers, setTotalUsers] = useState<number | null>(null);
 
+  // লগআউট কনফার্মেশন পপআপ স্টেট
   const [logoutModalOpen, setLogoutModalOpen] = useState<boolean>(false);
   const [loggingOut, setLoggingOut] = useState<boolean>(false);
 
@@ -86,7 +87,7 @@ export default function Navbar() {
     };
   }, [pathname]);
 
-  // মোবাইল মেনু বা মোডাল খোলা থাকলে ব্যাকগ্রাউন্ড স্ক্রল লক করা
+  // মোবাইল মেনু বা লগআউট মোডাল খোলা থাকলে ব্যাকগ্রাউন্ড স্ক্রল লক করা
   useEffect(() => {
     if (mobileMenuOpen || logoutModalOpen) {
       document.body.style.overflow = "hidden";
@@ -124,6 +125,7 @@ export default function Navbar() {
   };
 
   const isDashboardActive = pathname.startsWith("/dashboard");
+  const isCommunityActive = pathname.startsWith("/community");
 
   const navLinks = [
     { name: "Home", href: "/", active: isActive("/") },
@@ -148,7 +150,7 @@ export default function Navbar() {
     <>
       <header className="sticky top-0 z-50 w-full border-b border-neutral-200/70 bg-[#FDFCFB]/95 backdrop-blur-md print:hidden">
         <div className="mx-auto flex h-16 sm:h-20 w-full items-center justify-between gap-2 sm:gap-3 px-3.5 sm:px-6 lg:px-8">
-          {/* SutraNet Logo + Live User Counter */}
+          {/* SutraNet Logo + Live Community Directory Link */}
           <div className="flex items-center gap-2 sm:gap-3.5 min-w-0">
             <Link
               href="/"
@@ -170,16 +172,31 @@ export default function Navbar() {
             </Link>
 
             {totalUsers !== null && totalUsers > 0 && (
-              <div
-                title={`${totalUsers.toLocaleString()} total active individuals, enterprises & guest CV creators`}
-                className="inline-flex items-center gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1 bg-neutral-100/90 border border-neutral-200 rounded-xs text-[10.5px] sm:text-[11px] font-mono text-neutral-700 whitespace-nowrap"
+              <Link
+                href="/community"
+                title="Explore SutraNet Community & Verified Members"
+                className={`inline-flex items-center gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1 border rounded-xs text-[10.5px] sm:text-[11px] font-mono whitespace-nowrap transition-colors ${
+                  isCommunityActive
+                    ? "bg-neutral-950 text-white border-neutral-950"
+                    : "bg-neutral-100/90 hover:bg-neutral-200/80 border-neutral-200 hover:border-neutral-400 text-neutral-700"
+                }`}
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                <span className="font-semibold text-neutral-950">
+                <span
+                  className={`font-semibold ${
+                    isCommunityActive ? "text-white" : "text-neutral-950"
+                  }`}
+                >
                   {formatCompactUsers(totalUsers)}
                 </span>
-                <span className="text-neutral-600">Users</span>
-              </div>
+                <span
+                  className={
+                    isCommunityActive ? "text-neutral-300" : "text-neutral-600"
+                  }
+                >
+                  Users
+                </span>
+              </Link>
             )}
           </div>
 
@@ -283,6 +300,19 @@ export default function Navbar() {
                 <ArrowUpRight className="h-3.5 w-3.5 opacity-60 shrink-0" />
               </Link>
             ))}
+
+            <Link
+              href="/community"
+              onClick={() => setMobileMenuOpen(false)}
+              className={`flex items-center justify-between px-3.5 py-3 rounded-xs text-xs font-mono uppercase tracking-[0.18em] transition-colors ${
+                isCommunityActive
+                  ? "bg-neutral-950 text-white font-semibold"
+                  : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950"
+              }`}
+            >
+              <span>Community Directory</span>
+              <ArrowUpRight className="h-3.5 w-3.5 opacity-60 shrink-0" />
+            </Link>
 
             {isLoggedIn && (
               <div className="pt-2.5 mt-2.5 border-t border-neutral-200/70 sm:hidden space-y-2">
