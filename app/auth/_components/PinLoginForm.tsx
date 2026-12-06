@@ -72,25 +72,6 @@ function markDeviceTrustedForAccount(accountId: string) {
   }
 }
 
-function getInitialLockState(): { attempts: number; lockUntil: number } {
-  if (typeof window === "undefined") return { attempts: 0, lockUntil: 0 };
-  try {
-    const raw = localStorage.getItem(LOCK_STORAGE_KEY);
-    if (!raw) return { attempts: 0, lockUntil: 0 };
-    const parsed = JSON.parse(raw) as { attempts: number; lockUntil: number };
-    if (parsed.lockUntil && parsed.lockUntil > Date.now()) {
-      return {
-        attempts: parsed.attempts || MAX_PIN_ATTEMPTS,
-        lockUntil: parsed.lockUntil,
-      };
-    }
-    localStorage.removeItem(LOCK_STORAGE_KEY);
-  } catch {
-    // ignore
-  }
-  return { attempts: 0, lockUntil: 0 };
-}
-
 export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
   const router = useRouter();
   const [identifier, setIdentifier] = useState("");
@@ -111,29 +92,54 @@ export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
   const [resending, setResending] = useState(false);
   const [cooldown, setCooldown] = useState(0);
 
-  // Lazy initializer ব্যবহার করায় আর useEffect-এ setState লাগবে না
+  // Prerender-এর সময় Date.now() এড়াতে স্টেট শুরুতে ডিফল্ট মান রাখা হয়েছে
   const [lockState, setLockState] = useState<{
     attempts: number;
     lockUntil: number;
-  }>(getInitialLockState);
-  const [now, setNow] = useState<number>(() => Date.now());
+  }>({ attempts: 0, lockUntil: 0 });
+  const [lockRemainingSec, setLockRemainingSec] = useState(0);
 
-  const lockRemainingSec =
-    lockState.lockUntil > now
-      ? Math.ceil((lockState.lockUntil - now) / 1000)
-      : 0;
-
-  // লক চালু থাকলে প্রতি ১ সেকেন্ডে ঘড়ি আপডেট করা (শুধু interval কলব্যাকে setState)
+  // ক্লায়েন্ট মাউন্ট হলে localStorage থেকে লক স্টেট ও বাকি সময় পড়া হচ্ছে
   useEffect(() => {
-    if (lockState.lockUntil <= Date.now()) return;
+    try {
+      const raw = localStorage.getItem(LOCK_STORAGE_KEY);
+      if (!raw) return;
+
+      const parsed = JSON.parse(raw) as { attempts: number; lockUntil: number };
+      const currentTime = Date.now();
+
+      if (parsed.lockUntil && parsed.lockUntil > currentTime) {
+        const timer = setTimeout(() => {
+          setLockState({
+            attempts: parsed.attempts || MAX_PIN_ATTEMPTS,
+            lockUntil: parsed.lockUntil,
+          });
+          setLockRemainingSec(
+            Math.ceil((parsed.lockUntil - Date.now()) / 1000),
+          );
+        }, 0);
+        return () => clearTimeout(timer);
+      }
+
+      localStorage.removeItem(LOCK_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // লক চালু থাকলে প্রতি ১ সেকেন্ডে কাউন্টডাউন আপডেট করা
+  useEffect(() => {
+    if (!lockState.lockUntil) return;
 
     const interval = setInterval(() => {
-      const currentTime = Date.now();
-      setNow(currentTime);
-      if (currentTime >= lockState.lockUntil) {
+      const diff = Math.ceil((lockState.lockUntil - Date.now()) / 1000);
+      if (diff <= 0) {
+        setLockRemainingSec(0);
         setLockState({ attempts: 0, lockUntil: 0 });
         localStorage.removeItem(LOCK_STORAGE_KEY);
         clearInterval(interval);
+      } else {
+        setLockRemainingSec(diff);
       }
     }, 1000);
 
@@ -156,14 +162,15 @@ export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
     if (nextAttempts >= MAX_PIN_ATTEMPTS) {
       const until = Date.now() + LOCK_DURATION_MS;
       const nextState = { attempts: nextAttempts, lockUntil: until };
-      setNow(Date.now());
       setLockState(nextState);
+      setLockRemainingSec(Math.ceil(LOCK_DURATION_MS / 1000));
       localStorage.setItem(LOCK_STORAGE_KEY, JSON.stringify(nextState));
       setError("Too many incorrect PIN attempts. Login locked for 15 minutes.");
     } else {
       const left = MAX_PIN_ATTEMPTS - nextAttempts;
       const nextState = { attempts: nextAttempts, lockUntil: 0 };
       setLockState(nextState);
+      setLockRemainingSec(0);
       localStorage.setItem(LOCK_STORAGE_KEY, JSON.stringify(nextState));
       setError(
         `Incorrect PIN. ${left} attempt${left > 1 ? "s" : ""} remaining before 15-minute lock.`,
@@ -173,6 +180,7 @@ export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
 
   const clearFailedAttempts = () => {
     setLockState({ attempts: 0, lockUntil: 0 });
+    setLockRemainingSec(0);
     localStorage.removeItem(LOCK_STORAGE_KEY);
   };
 
@@ -186,7 +194,6 @@ export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
       await supabase.from(table).update({ is_verified: true }).eq("id", acc.id);
     }
 
-    // ✅ ২৪ ঘণ্টার সেশন সেট করা হচ্ছে
     createUserSession(acc.id, acc.kagaz_id, acc.role);
 
     router.push(

@@ -314,7 +314,7 @@ export default function Navbar() {
               <ArrowUpRight className="h-3.5 w-3.5 opacity-60 shrink-0" />
             </Link>
 
-            {isLoggedIn && (
+            {isLoggedIn ? (
               <div className="pt-2.5 mt-2.5 border-t border-neutral-200/70 sm:hidden space-y-2">
                 <Link
                   href="/dashboard"
@@ -333,6 +333,17 @@ export default function Navbar() {
                   <LogOut className="h-3.5 w-3.5 shrink-0" />
                   <span>Logout from Account</span>
                 </button>
+              </div>
+            ) : (
+              <div className="pt-2.5 mt-2.5 border-t border-neutral-200/70">
+                <Link
+                  href="/auth"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="w-full flex items-center justify-center gap-1.5 bg-neutral-950 text-white px-4 py-2.5 text-xs font-mono uppercase tracking-wider rounded-xs hover:bg-neutral-800 transition-colors"
+                >
+                  <span>Join / Sign In</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                </Link>
               </div>
             )}
           </div>

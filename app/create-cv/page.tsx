@@ -24,6 +24,169 @@ import StyleSwitcher from "./components/StyleSwitcher";
 
 const A4_BASE_WIDTH = 794; // 210mm at ~96dpi
 
+const CV_SECTION_LIMITS = {
+  experience: 4,
+  projects: 4,
+  education: 3,
+  skills: 15,
+  socialLinks: 4,
+  certifications: 4,
+  languages: 5,
+  achievements: 3,
+  volunteer: 3,
+  publications: 3,
+  hobbies: 6,
+  references: 2,
+};
+
+const CV_CHAR_LIMITS = {
+  fullName: 50,
+  title: 60,
+  email: 60,
+  phone: 25,
+  location: 60,
+  summary: 320,
+  responsibilities: 220,
+  projectDescription: 200,
+  objective: 200,
+  volunteerDescription: 160,
+  customSectionContent: 300,
+  declarationText: 180,
+};
+
+// নির্ধারিত ক্যারেক্টার সীমার বেশি হলে মাঝখান থেকে না কেটে ফাঁকা ("") করে দেবে
+const clipOrClear = (val: unknown, max: number) => {
+  if (typeof val !== "string") return "";
+  const trimmed = val.trim();
+  if (!trimmed) return "";
+  return trimmed.length > max ? "" : trimmed;
+};
+
+function enforceCvLimits(raw: CvData): CvData {
+  return {
+    ...raw,
+    fullName: clipOrClear(raw.fullName, CV_CHAR_LIMITS.fullName),
+    title: clipOrClear(raw.title, CV_CHAR_LIMITS.title),
+    email: clipOrClear(raw.email, CV_CHAR_LIMITS.email),
+    phone: clipOrClear(raw.phone, CV_CHAR_LIMITS.phone),
+    location: clipOrClear(raw.location, CV_CHAR_LIMITS.location),
+    summary: clipOrClear(raw.summary, CV_CHAR_LIMITS.summary),
+    objective: clipOrClear(raw.objective, CV_CHAR_LIMITS.objective),
+    customSectionContent: clipOrClear(
+      raw.customSectionContent,
+      CV_CHAR_LIMITS.customSectionContent,
+    ),
+    declarationText: clipOrClear(
+      raw.declarationText,
+      CV_CHAR_LIMITS.declarationText,
+    ),
+
+    experience: (raw.experience || [])
+      .slice(0, CV_SECTION_LIMITS.experience)
+      .map((exp) => ({
+        ...exp,
+        company: clipOrClear(exp.company, 60),
+        designation: clipOrClear(exp.designation, 60),
+        startDate: clipOrClear(exp.startDate, 25),
+        endDate: clipOrClear(exp.endDate, 25),
+        responsibilities: clipOrClear(
+          exp.responsibilities,
+          CV_CHAR_LIMITS.responsibilities,
+        ),
+      })),
+
+    projects: (raw.projects || [])
+      .slice(0, CV_SECTION_LIMITS.projects)
+      .map((proj) => ({
+        ...proj,
+        title: clipOrClear(proj.title, 60),
+        technologies: clipOrClear(proj.technologies, 70),
+        description: clipOrClear(
+          proj.description,
+          CV_CHAR_LIMITS.projectDescription,
+        ),
+      })),
+
+    education: (raw.education || [])
+      .slice(0, CV_SECTION_LIMITS.education)
+      .map((edu) => ({
+        ...edu,
+        degree: clipOrClear(edu.degree, 60),
+        institution: clipOrClear(edu.institution, 70),
+        startYear: clipOrClear(edu.startYear, 15),
+        endYear: clipOrClear(edu.endYear, 15),
+      })),
+
+    skills: (raw.skills || [])
+      .map((s) => clipOrClear(s, 30))
+      .filter(Boolean)
+      .slice(0, CV_SECTION_LIMITS.skills),
+
+    socialLinks: (raw.socialLinks || [])
+      .slice(0, CV_SECTION_LIMITS.socialLinks)
+      .map((link) => ({
+        ...link,
+        platform: clipOrClear(link.platform, 25),
+        url: clipOrClear(link.url, 80),
+      })),
+
+    certifications: (raw.certifications || [])
+      .slice(0, CV_SECTION_LIMITS.certifications)
+      .map((cert) => ({
+        ...cert,
+        title: clipOrClear(cert.title, 60),
+        issuer: clipOrClear(cert.issuer, 40),
+      })),
+
+    languages: (raw.languages || [])
+      .map((l) => clipOrClear(l, 30))
+      .filter(Boolean)
+      .slice(0, CV_SECTION_LIMITS.languages),
+
+    achievements: (raw.achievements || [])
+      .slice(0, CV_SECTION_LIMITS.achievements)
+      .map((ach) => ({
+        ...ach,
+        title: clipOrClear(ach.title, 60),
+        issuer: clipOrClear(ach.issuer, 40),
+      })),
+
+    volunteer: (raw.volunteer || [])
+      .slice(0, CV_SECTION_LIMITS.volunteer)
+      .map((vol) => ({
+        ...vol,
+        role: clipOrClear(vol.role, 50),
+        organization: clipOrClear(vol.organization, 60),
+        description: clipOrClear(
+          vol.description,
+          CV_CHAR_LIMITS.volunteerDescription,
+        ),
+      })),
+
+    publications: (raw.publications || [])
+      .slice(0, CV_SECTION_LIMITS.publications)
+      .map((pub) => ({
+        ...pub,
+        title: clipOrClear(pub.title, 70),
+        publisher: clipOrClear(pub.publisher, 40),
+      })),
+
+    hobbies: (raw.hobbies || [])
+      .map((h) => clipOrClear(h, 30))
+      .filter(Boolean)
+      .slice(0, CV_SECTION_LIMITS.hobbies),
+
+    references: (raw.references || [])
+      .slice(0, CV_SECTION_LIMITS.references)
+      .map((ref) => ({
+        ...ref,
+        name: clipOrClear(ref.name, 45),
+        designation: clipOrClear(ref.designation, 50),
+        contact: clipOrClear(ref.contact, 50),
+      })),
+  };
+}
+
 const tabContentVariants = {
   enter: (direction: number) => ({
     x: direction > 0 ? 24 : -24,
@@ -48,11 +211,9 @@ export default function CreateCvPage() {
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [hasSutraNetAccount, setHasSutraNetAccount] = useState(false);
 
-  // ডেস্কটপের বাম প্যানেলের ট্যাব ও মোশন ডিরেকশন
   const [leftTab, setLeftTab] = useState<"details" | "templates">("details");
   const [leftDirection, setLeftDirection] = useState<number>(1);
 
-  // মোবাইলের ৩টি ট্যাব: ফর্ম | ডিজাইন | প্রিভিউ
   const [mobileView, setMobileView] = useState<
     "editor" | "templates" | "preview"
   >("editor");
@@ -60,7 +221,6 @@ export default function CreateCvPage() {
   const [isPrinting, setIsPrinting] = useState(false);
   const [statsRefreshKey, setStatsRefreshKey] = useState(0);
 
-  // ডাইনামিক অটো-স্কেল রেফারেন্স ও স্টেট
   const previewContainerRef = useRef<HTMLDivElement>(null);
   const [previewScale, setPreviewScale] = useState(1);
 
@@ -102,7 +262,7 @@ export default function CreateCvPage() {
       if (!isMounted) return;
       if (res.found && res.data) {
         setHasSutraNetAccount(true);
-        setCvData(mapProfileToCvData(res.data));
+        setCvData(enforceCvLimits(mapProfileToCvData(res.data)));
       } else {
         setHasSutraNetAccount(false);
       }
@@ -113,7 +273,6 @@ export default function CreateCvPage() {
     };
   }, [fetchSutraNetData]);
 
-  // উপলব্ধ প্রস্থ অনুযায়ী A4 কাগজের স্কেল অটো-ফিট করা
   useEffect(() => {
     const container = previewContainerRef.current;
     if (!container) return;
@@ -142,7 +301,6 @@ export default function CreateCvPage() {
     };
   }, [mobileView, loadingProfile, template]);
 
-  // প্রিন্ট ডায়ালগ শেষ হলে ডাউনলোড স্ট্যাটস ব্যাকগ্রাউন্ডে সেভ করা
   const logCvDownload = useCallback(() => {
     const trimmedName = cvData.fullName.trim();
     if (!trimmedName && !hasSutraNetAccount) return;
@@ -183,7 +341,6 @@ export default function CreateCvPage() {
       });
   }, [cvData, hasSutraNetAccount, template]);
 
-  // ব্রাউজারের প্রিন্ট ইভেন্ট লিসেনার
   useEffect(() => {
     const onBeforePrint = () => setIsPrinting(true);
     const onAfterPrint = () => {
@@ -254,7 +411,7 @@ export default function CreateCvPage() {
     const res = await fetchSutraNetData();
     if (res.found && res.data) {
       setHasSutraNetAccount(true);
-      setCvData(mapProfileToCvData(res.data));
+      setCvData(enforceCvLimits(mapProfileToCvData(res.data)));
     }
     setLoadingProfile(false);
   };
@@ -280,8 +437,6 @@ export default function CreateCvPage() {
     ) ||
     cvData.skills?.some((s) => s.trim()),
   );
-
-  const effectiveScale = isPrinting ? 1 : previewScale;
 
   return (
     <div className="min-h-[calc(100vh-64px)] bg-neutral-100 text-neutral-900 flex flex-col relative overflow-x-clip print:min-h-0 print:bg-white print:overflow-visible">
@@ -342,7 +497,7 @@ export default function CreateCvPage() {
         }
       `}</style>
 
-      {/* 📱 স্টিকি মোবাইল ভিউ সুইচার (Motion Sliding Indicator সহ) */}
+      {/* 📱 স্টিকি মোবাইল ভিউ সুইচার */}
       <div className="sticky top-16 z-30 flex lg:hidden bg-white border-b border-neutral-300 px-3 sm:px-4 py-2 shadow-xs print:hidden">
         <div className="relative flex w-full bg-neutral-100 border border-neutral-200 p-1 rounded-xs">
           {(
@@ -390,13 +545,12 @@ export default function CreateCvPage() {
         </div>
       ) : (
         <div className="w-full mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 lg:h-[calc(100vh-80px)] lg:overflow-hidden print:block print:w-full print:h-auto print:overflow-visible print:p-0 print:m-0">
-          {/* LEFT PANEL: DESKTOP MODE TABS (DETAILS vs TEMPLATES) */}
+          {/* LEFT PANEL */}
           <div
             className={`w-full min-w-0 lg:col-span-5 lg:h-full lg:overflow-y-auto thin-scrollbar lg:pr-2 pb-24 space-y-3 sm:space-y-4 print:hidden ${
               mobileView === "preview" ? "hidden lg:block" : "block"
             }`}
           >
-            {/* 🖥️ ডেস্কটপের বাম প্যানেলের স্লাইডিং ট্যাব বার */}
             <div className="hidden lg:block sticky top-0 z-20 bg-neutral-100/90 backdrop-blur-xs pt-0.5 pb-1">
               <div className="relative grid grid-cols-2 p-1 bg-white border border-neutral-300 rounded-xs shadow-2xs">
                 <button
@@ -449,7 +603,6 @@ export default function CreateCvPage() {
               </div>
             </div>
 
-            {/* 🖥️ ডেস্কটপ কন্টেন্ট স্মুথ অ্যানিমেশন সহ সুইচিং */}
             <div className="hidden lg:block overflow-x-clip">
               <AnimatePresence
                 mode="wait"
@@ -483,7 +636,6 @@ export default function CreateCvPage() {
               </AnimatePresence>
             </div>
 
-            {/* 📱 মোবাইল কন্টেন্ট স্মুথ অ্যানিমেশন সহ সুইচিং */}
             <div className="block lg:hidden overflow-x-clip">
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
