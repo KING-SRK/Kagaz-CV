@@ -10,6 +10,7 @@ import CardSection from "./CardSection";
 import ProfileDetailsSection from "./ProfileDetailsSection";
 import IdentityBadge from "./IdentityBadge";
 import { getIndividualProfile } from "@/lib/individualService";
+import { getActiveSession, clearUserSession } from "@/app/auth/_utils/session";
 
 export default function IndividualDashboardPage() {
   const router = useRouter();
@@ -18,25 +19,23 @@ export default function IndividualDashboardPage() {
 
   useEffect(() => {
     async function verifyAndFetchUser() {
-      const activeId = localStorage.getItem("kagaz_active_id");
-      const savedRole = localStorage.getItem("kagaz_role");
+      // ✅ ২৪ ঘণ্টার অ্যাক্টিভ সেশন চেক
+      const session = getActiveSession();
 
-      // ১. লগইন না থাকলে /auth পেজে পাঠিয়ে দেবে
-      if (!activeId) {
+      if (!session) {
         router.replace("/auth");
         return;
       }
 
-      // ২. লোকাল স্টোরেজে রোল 'organization' থাকলে সরাসরি Organization ড্যাশবোর্ডে পাঠাবে!
-      if (savedRole === "organization") {
+      if (session.role === "organization") {
         router.replace("/dashboard/organization");
         return;
       }
 
-      const { data } = await getIndividualProfile(activeId);
+      const { data } = await getIndividualProfile(session.id);
 
-      // ৩. যদি profiles টেবিলে না পাওয়া যায় বা রোল organization হয়
       if (!data) {
+        clearUserSession();
         router.replace("/auth");
         return;
       }
@@ -50,7 +49,6 @@ export default function IndividualDashboardPage() {
         setUserName(data.full_name);
       }
 
-      // ৪. সব ঠিক থাকলে ড্যাশবোর্ড দেখাবে
       setCheckingAuth(false);
     }
 

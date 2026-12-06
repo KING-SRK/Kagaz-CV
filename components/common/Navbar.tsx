@@ -15,6 +15,7 @@ import {
 import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import Image from "next/image";
+import { getActiveSession, clearUserSession } from "@/app/auth/_utils/session";
 
 function formatCompactUsers(count: number): string {
   if (count < 1000) return count.toString();
@@ -33,7 +34,6 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [totalUsers, setTotalUsers] = useState<number | null>(null);
 
-  // লগআউট কনফার্মেশন পপআপ স্টেট
   const [logoutModalOpen, setLogoutModalOpen] = useState<boolean>(false);
   const [loggingOut, setLoggingOut] = useState<boolean>(false);
 
@@ -64,20 +64,11 @@ export default function Navbar() {
     };
   }, []);
 
-  // ১. ইউজার অথেন্টিকেশন চেক
+  // ১. ইউজার অথেন্টিকেশন ও ২৪ ঘণ্টার সেশন চেক
   useEffect(() => {
-    async function checkUserAuth() {
-      const activeId = localStorage.getItem("kagaz_active_id");
-
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (activeId || user) {
-        setIsLoggedIn(true);
-      } else {
-        setIsLoggedIn(false);
-      }
+    function checkUserAuth() {
+      const session = getActiveSession();
+      setIsLoggedIn(Boolean(session));
       setLoadingAuth(false);
     }
 
@@ -85,9 +76,9 @@ export default function Navbar() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      const activeId = localStorage.getItem("kagaz_active_id");
-      setIsLoggedIn(Boolean(session?.user || activeId));
+    } = supabase.auth.onAuthStateChange(() => {
+      const session = getActiveSession();
+      setIsLoggedIn(Boolean(session));
     });
 
     return () => {
@@ -116,9 +107,7 @@ export default function Navbar() {
   // ৩. কনফার্ম করলে আসল লগআউট হ্যান্ডলার
   const confirmLogout = async () => {
     setLoggingOut(true);
-    localStorage.removeItem("kagaz_active_id");
-    localStorage.removeItem("kagaz_card_id");
-    localStorage.removeItem("kagaz_role");
+    clearUserSession();
     localStorage.removeItem("pending_google_role");
     await supabase.auth.signOut();
     setLoggingOut(false);
@@ -127,7 +116,6 @@ export default function Navbar() {
     router.replace("/auth");
   };
 
-  // একটিভ পাথ ম্যাচিং লজিক
   const isActive = (path: string) => {
     if (path === "/") {
       return pathname === "/";
@@ -160,7 +148,7 @@ export default function Navbar() {
     <>
       <header className="sticky top-0 z-50 w-full border-b border-neutral-200/70 bg-[#FDFCFB]/95 backdrop-blur-md print:hidden">
         <div className="mx-auto flex h-16 sm:h-20 w-full items-center justify-between gap-2 sm:gap-3 px-3.5 sm:px-6 lg:px-8">
-          {/* SutraNet Logo + Live User Counter (মোবাইল ও ডেস্কটপ সব জায়গায় স্পষ্ট) */}
+          {/* SutraNet Logo + Live User Counter */}
           <div className="flex items-center gap-2 sm:gap-3.5 min-w-0">
             <Link
               href="/"
@@ -240,7 +228,6 @@ export default function Navbar() {
                   <ArrowUpRight className="hidden sm:block h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                 </Link>
 
-                {/* ডেস্কটপ/ট্যাবলেটে Logout বাটন */}
                 <button
                   type="button"
                   onClick={triggerLogoutPopup}
@@ -262,7 +249,6 @@ export default function Navbar() {
               </Link>
             )}
 
-            {/* 📱 মোবাইল ও ট্যাবলেট মেনু টগল বাটন (< lg) */}
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
@@ -279,7 +265,7 @@ export default function Navbar() {
           </div>
         </div>
 
-        {/* 📱 মোবাইল ও ট্যাবলেট ড্রপডাউন মেনু ড্রয়ার (< lg) */}
+        {/* 📱 মোবাইল ও ট্যাবলেট ড্রপডাউন মেনু ড্রয়ার */}
         {mobileMenuOpen && (
           <div className="lg:hidden border-t border-neutral-200/80 bg-[#FDFCFB] px-4 sm:px-6 pt-3 pb-5 space-y-1.5 shadow-xl animate-in fade-in slide-in-from-top-2 duration-200 max-h-[calc(100vh-4rem)] overflow-y-auto">
             {navLinks.map((link) => (
@@ -333,7 +319,6 @@ export default function Navbar() {
             onClick={(e) => e.stopPropagation()}
             className="bg-white border border-neutral-300 w-full max-w-sm rounded-md shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
           >
-            {/* Modal Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-200 bg-neutral-50">
               <div className="flex items-center gap-2">
                 <AlertTriangle className="h-4 w-4 text-red-600 shrink-0" />
@@ -351,7 +336,6 @@ export default function Navbar() {
               </button>
             </div>
 
-            {/* Modal Body */}
             <div className="p-4 sm:p-5 space-y-2">
               <p className="text-sm font-serif font-bold text-neutral-950">
                 Are you sure you want to log out?
@@ -362,7 +346,6 @@ export default function Navbar() {
               </p>
             </div>
 
-            {/* Modal Footer */}
             <div className="px-4 py-3 border-t border-neutral-200 bg-neutral-50 flex items-center gap-2.5">
               <button
                 type="button"

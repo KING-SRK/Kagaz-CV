@@ -17,12 +17,28 @@ import {
 import bcrypt from "bcryptjs";
 import { supabase } from "@/lib/supabaseClient";
 import { generateUniqueSutraNetId } from "../_utils/generateKagazId";
+import { createUserSession } from "../_utils/session";
 import PinInput from "../_components/PinInput";
 
 interface ExistingAccount {
   id: string;
   kagaz_id: string;
   pin_hash?: string | null;
+  is_verified?: boolean;
+}
+
+function markDeviceTrustedForAccount(accountId: string) {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = localStorage.getItem("sutranet_trusted_accounts");
+    const list: string[] = raw ? JSON.parse(raw) : [];
+    if (!list.includes(accountId)) {
+      list.push(accountId);
+      localStorage.setItem("sutranet_trusted_accounts", JSON.stringify(list));
+    }
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export default function AuthCallbackPage() {
@@ -75,7 +91,6 @@ export default function AuthCallbackPage() {
     setSelectedRole(role);
     setError("");
 
-    // আগে থেকে PIN সেট করা থাকলে Google লগইনের পরও PIN চাইবে
     if (account.pin_hash) {
       setActiveAccount(account);
       setVerifyPin(["", "", "", ""]);
@@ -83,7 +98,6 @@ export default function AuthCallbackPage() {
       return;
     }
 
-    // কোনো কারণে পুরনো অ্যাকাউন্টে PIN না থাকলে নতুন PIN সেট করতে বলবে
     setExistingRecordId(account.id);
     setExistingKagazId(account.kagaz_id);
     setStep("set-pin");
@@ -117,18 +131,32 @@ export default function AuthCallbackPage() {
       const [{ data: indList }, { data: orgList }] = await Promise.all([
         supabase
           .from("profiles")
-          .select("id, kagaz_id, pin_hash")
+          .select("id, kagaz_id, pin_hash, is_verified")
           .ilike("email", email)
           .limit(1),
         supabase
           .from("company_profiles")
-          .select("id, kagaz_id, pin_hash")
+          .select("id, kagaz_id, pin_hash, is_verified")
           .ilike("email", email)
           .limit(1),
       ]);
 
       const indProfile = indList?.[0] || null;
       const orgProfile = orgList?.[0] || null;
+
+      // Google-এ ইমেইল ভেরিফাই হয়ে লগইন করলে অ্যাকাউন্ট অটো-ভেরিফাইড হয়ে যাবে
+      if (indProfile && !indProfile.is_verified) {
+        await supabase
+          .from("profiles")
+          .update({ is_verified: true })
+          .eq("id", indProfile.id);
+      }
+      if (orgProfile && !orgProfile.is_verified) {
+        await supabase
+          .from("company_profiles")
+          .update({ is_verified: true })
+          .eq("id", orgProfile.id);
+      }
 
       setFoundInd(indProfile);
       setFoundOrg(orgProfile);
@@ -168,7 +196,6 @@ export default function AuthCallbackPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Google লগইনের পর ৪-সংখ্যার PIN ভেরিফাই করার ফাংশন
   const handleVerifyExistingPin = async () => {
     if (!activeAccount || !activeAccount.pin_hash) return;
 
@@ -191,9 +218,9 @@ export default function AuthCallbackPage() {
         return;
       }
 
-      localStorage.setItem("kagaz_active_id", activeAccount.id);
-      localStorage.setItem("kagaz_card_id", activeAccount.kagaz_id);
-      localStorage.setItem("kagaz_role", selectedRole);
+      // ২৪ ঘণ্টার সেশন তৈরি ও Trusted Device হিসেবে মার্ক করা
+      createUserSession(activeAccount.id, activeAccount.kagaz_id, selectedRole);
+      markDeviceTrustedForAccount(activeAccount.id);
 
       router.replace(
         selectedRole === "organization"
@@ -240,7 +267,7 @@ export default function AuthCallbackPage() {
       if (existingRecordId && existingKagazId) {
         const { error: updateError } = await supabase
           .from(tableName)
-          .update({ pin_hash: pinHash })
+          .update({ pin_hash: pinHash, is_verified: true })
           .eq("id", existingRecordId);
 
         if (updateError) {
@@ -249,9 +276,8 @@ export default function AuthCallbackPage() {
           return;
         }
 
-        localStorage.setItem("kagaz_active_id", existingRecordId);
-        localStorage.setItem("kagaz_card_id", existingKagazId);
-        localStorage.setItem("kagaz_role", selectedRole);
+        createUserSession(existingRecordId, existingKagazId, selectedRole);
+        markDeviceTrustedForAccount(existingRecordId);
 
         router.replace(
           selectedRole === "organization"
@@ -263,7 +289,7 @@ export default function AuthCallbackPage() {
 
       const { data: alreadyExists } = await supabase
         .from(tableName)
-        .select("id, kagaz_id, pin_hash")
+        .select("id, kagaz_id, pin_hash, is_verified")
         .ilike("email", googleUser.email)
         .limit(1);
 
@@ -285,6 +311,7 @@ export default function AuthCallbackPage() {
               logo_url: googleUser.avatar,
               role: "organization",
               pin_hash: pinHash,
+              is_verified: true,
             },
           ])
           .select("id")
@@ -300,9 +327,8 @@ export default function AuthCallbackPage() {
           return;
         }
 
-        localStorage.setItem("kagaz_active_id", data.id);
-        localStorage.setItem("kagaz_card_id", newId);
-        localStorage.setItem("kagaz_role", "organization");
+        createUserSession(data.id, newId, "organization");
+        markDeviceTrustedForAccount(data.id);
       } else {
         const { data, error: indError } = await supabase
           .from("profiles")
@@ -314,6 +340,7 @@ export default function AuthCallbackPage() {
               avatar_url: googleUser.avatar,
               role: "individual",
               pin_hash: pinHash,
+              is_verified: true,
             },
           ])
           .select("id")
@@ -329,9 +356,8 @@ export default function AuthCallbackPage() {
           return;
         }
 
-        localStorage.setItem("kagaz_active_id", data.id);
-        localStorage.setItem("kagaz_card_id", newId);
-        localStorage.setItem("kagaz_role", "individual");
+        createUserSession(data.id, newId, "individual");
+        markDeviceTrustedForAccount(data.id);
       }
 
       setGeneratedId(newId);

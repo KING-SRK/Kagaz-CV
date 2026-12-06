@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ArrowRight, CheckCircle2, Copy, Check, Loader2 } from "lucide-react";
 import PinInput from "./PinInput";
 import { generateUniqueSutraNetId } from "../_utils/generateKagazId";
+import { createUserSession } from "../_utils/session";
 import { supabase } from "@/lib/supabaseClient";
 import bcrypt from "bcryptjs";
 import { useRouter } from "next/navigation";
@@ -116,9 +117,23 @@ export default function PinSetup({
         createdUuid = indData.id;
       }
 
-      localStorage.setItem("kagaz_active_id", createdUuid);
-      localStorage.setItem("kagaz_card_id", newId);
-      localStorage.setItem("kagaz_role", role);
+      // ✅ ২৪ ঘণ্টার সেশন তৈরি করা হচ্ছে
+      createUserSession(createdUuid, newId, role);
+
+      // ✅ নতুন তৈরি অ্যাকাউন্টটির জন্য বর্তমান ব্রাউজারকে Trusted Device হিসেবে সেভ করা হচ্ছে
+      try {
+        const rawTrusted = localStorage.getItem("sutranet_trusted_accounts");
+        const trustedList: string[] = rawTrusted ? JSON.parse(rawTrusted) : [];
+        if (!trustedList.includes(createdUuid)) {
+          trustedList.push(createdUuid);
+          localStorage.setItem(
+            "sutranet_trusted_accounts",
+            JSON.stringify(trustedList),
+          );
+        }
+      } catch {
+        // storage error ignore
+      }
 
       setGeneratedId(newId);
       setStep("success");

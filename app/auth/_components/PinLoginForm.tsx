@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import PinInput from "./PinInput";
 import GoogleAuthButton from "./GoogleAuthButton";
+import ForgotPinForm from "./ForgotPinForm";
 import {
   ArrowRight,
   Loader2,
@@ -12,12 +13,13 @@ import {
   ArrowLeft,
   MailCheck,
   RefreshCw,
-  KeyRound,
-  CheckCircle2,
+  ShieldCheck,
+  Lock,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import bcrypt from "bcryptjs";
 import { useRouter } from "next/navigation";
+import { createUserSession } from "../_utils/session";
 
 interface PinLoginFormProps {
   onGoToRegister: () => void;
@@ -32,6 +34,11 @@ interface MatchedWorkspace {
   is_verified: boolean;
 }
 
+const TRUSTED_STORAGE_KEY = "sutranet_trusted_accounts";
+const LOCK_STORAGE_KEY = "sutranet_pin_lock_state";
+const MAX_PIN_ATTEMPTS = 5;
+const LOCK_DURATION_MS = 15 * 60 * 1000; // ১৫ মিনিট
+
 function maskEmail(email: string): string {
   if (!email.includes("@")) return email;
   const [local, domain] = email.split("@");
@@ -39,17 +46,63 @@ function maskEmail(email: string): string {
   return `${local.slice(0, 2)}****@${domain}`;
 }
 
+function isDeviceTrustedForAccount(accountId: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const raw = localStorage.getItem(TRUSTED_STORAGE_KEY);
+    if (!raw) return false;
+    const list = JSON.parse(raw) as string[];
+    return Array.isArray(list) && list.includes(accountId);
+  } catch {
+    return false;
+  }
+}
+
+function markDeviceTrustedForAccount(accountId: string) {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = localStorage.getItem(TRUSTED_STORAGE_KEY);
+    const list = raw ? (JSON.parse(raw) as string[]) : [];
+    if (!list.includes(accountId)) {
+      list.push(accountId);
+      localStorage.setItem(TRUSTED_STORAGE_KEY, JSON.stringify(list));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function getInitialLockState(): { attempts: number; lockUntil: number } {
+  if (typeof window === "undefined") return { attempts: 0, lockUntil: 0 };
+  try {
+    const raw = localStorage.getItem(LOCK_STORAGE_KEY);
+    if (!raw) return { attempts: 0, lockUntil: 0 };
+    const parsed = JSON.parse(raw) as { attempts: number; lockUntil: number };
+    if (parsed.lockUntil && parsed.lockUntil > Date.now()) {
+      return {
+        attempts: parsed.attempts || MAX_PIN_ATTEMPTS,
+        lockUntil: parsed.lockUntil,
+      };
+    }
+    localStorage.removeItem(LOCK_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+  return { attempts: 0, lockUntil: 0 };
+}
+
 export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
   const router = useRouter();
   const [identifier, setIdentifier] = useState("");
   const [pin, setPin] = useState<string[]>(["", "", "", ""]);
   const [error, setError] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
   const [loading, setLoading] = useState(false);
+  const [forgotMode, setForgotMode] = useState(false);
 
   const [matchedAccounts, setMatchedAccounts] = useState<MatchedWorkspace[]>(
     [],
   );
-
   const [pendingAccount, setPendingAccount] = useState<MatchedWorkspace | null>(
     null,
   );
@@ -58,34 +111,99 @@ export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
   const [resending, setResending] = useState(false);
   const [cooldown, setCooldown] = useState(0);
 
-  // ==================== FORGOT PIN STATES ====================
-  const [forgotMode, setForgotMode] = useState(false);
-  const [forgotStep, setForgotStep] = useState<"email" | "otp" | "new-pin">(
-    "email",
-  );
-  const [resetIdentifier, setResetIdentifier] = useState("");
-  const [resetTargets, setResetTargets] = useState<MatchedWorkspace[]>([]);
-  const [resetEmail, setResetEmail] = useState("");
-  const [newPin, setNewPin] = useState<string[]>(["", "", "", ""]);
-  const [confirmNewPin, setConfirmNewPin] = useState<string[]>([
-    "",
-    "",
-    "",
-    "",
-  ]);
-  const [resetSuccessMsg, setResetSuccessMsg] = useState("");
+  // Lazy initializer ব্যবহার করায় আর useEffect-এ setState লাগবে না
+  const [lockState, setLockState] = useState<{
+    attempts: number;
+    lockUntil: number;
+  }>(getInitialLockState);
+  const [now, setNow] = useState<number>(() => Date.now());
 
+  const lockRemainingSec =
+    lockState.lockUntil > now
+      ? Math.ceil((lockState.lockUntil - now) / 1000)
+      : 0;
+
+  // লক চালু থাকলে প্রতি ১ সেকেন্ডে ঘড়ি আপডেট করা (শুধু interval কলব্যাকে setState)
+  useEffect(() => {
+    if (lockState.lockUntil <= Date.now()) return;
+
+    const interval = setInterval(() => {
+      const currentTime = Date.now();
+      setNow(currentTime);
+      if (currentTime >= lockState.lockUntil) {
+        setLockState({ attempts: 0, lockUntil: 0 });
+        localStorage.removeItem(LOCK_STORAGE_KEY);
+        clearInterval(interval);
+      }
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [lockState.lockUntil]);
+
+  // OTP রিসেন্ড কুলডাউন টাইমার
   useEffect(() => {
     if (cooldown <= 0) return;
-    const timer = setInterval(() => {
-      setCooldown((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
+    const timer = setInterval(
+      () => setCooldown((prev) => (prev > 0 ? prev - 1 : 0)),
+      1000,
+    );
     return () => clearInterval(timer);
   }, [cooldown]);
 
-  const sendOtpToAccount = async (acc: MatchedWorkspace) => {
+  const recordFailedAttempt = () => {
+    const nextAttempts = lockState.attempts + 1;
+
+    if (nextAttempts >= MAX_PIN_ATTEMPTS) {
+      const until = Date.now() + LOCK_DURATION_MS;
+      const nextState = { attempts: nextAttempts, lockUntil: until };
+      setNow(Date.now());
+      setLockState(nextState);
+      localStorage.setItem(LOCK_STORAGE_KEY, JSON.stringify(nextState));
+      setError("Too many incorrect PIN attempts. Login locked for 15 minutes.");
+    } else {
+      const left = MAX_PIN_ATTEMPTS - nextAttempts;
+      const nextState = { attempts: nextAttempts, lockUntil: 0 };
+      setLockState(nextState);
+      localStorage.setItem(LOCK_STORAGE_KEY, JSON.stringify(nextState));
+      setError(
+        `Incorrect PIN. ${left} attempt${left > 1 ? "s" : ""} remaining before 15-minute lock.`,
+      );
+    }
+  };
+
+  const clearFailedAttempts = () => {
+    setLockState({ attempts: 0, lockUntil: 0 });
+    localStorage.removeItem(LOCK_STORAGE_KEY);
+  };
+
+  const enterWorkspace = async (acc: MatchedWorkspace) => {
+    clearFailedAttempts();
+    markDeviceTrustedForAccount(acc.id);
+
+    if (!acc.is_verified) {
+      const table =
+        acc.role === "organization" ? "company_profiles" : "profiles";
+      await supabase.from(table).update({ is_verified: true }).eq("id", acc.id);
+    }
+
+    // ✅ ২৪ ঘণ্টার সেশন সেট করা হচ্ছে
+    createUserSession(acc.id, acc.kagaz_id, acc.role);
+
+    router.push(
+      acc.role === "organization"
+        ? "/dashboard/organization"
+        : "/dashboard/individual",
+    );
+  };
+
+  const proceedWithMatchedAccount = async (acc: MatchedWorkspace) => {
+    if (isDeviceTrustedForAccount(acc.id)) {
+      await enterWorkspace(acc);
+      return;
+    }
+
     if (!acc.email) {
-      setError("No email address linked to this account for OTP verification.");
+      setError("No email address linked to this account for verification.");
       return;
     }
 
@@ -98,13 +216,12 @@ export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
         body: JSON.stringify({ email: acc.email.trim().toLowerCase() }),
       });
       const data = await res.json();
-
       if (!res.ok) {
-        setError(data.error || "Failed to send OTP email.");
-        setLoading(false);
+        setError(data.error || "Failed to send verification OTP.");
         return;
       }
 
+      clearFailedAttempts();
       setCooldown(60);
       setOtp("");
       setPendingAccount(acc);
@@ -115,141 +232,100 @@ export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
     }
   };
 
-  const completeLoginAfterOtp = async (acc: MatchedWorkspace) => {
-    if (!acc.is_verified) {
-      const tableName =
-        acc.role === "organization" ? "company_profiles" : "profiles";
-      await supabase
-        .from(tableName)
-        .update({ is_verified: true })
-        .eq("id", acc.id);
-    }
-
-    localStorage.setItem("kagaz_active_id", acc.id);
-    localStorage.setItem("kagaz_card_id", acc.kagaz_id);
-    localStorage.setItem("kagaz_role", acc.role);
-
-    router.push(
-      acc.role === "organization"
-        ? "/dashboard/organization"
-        : "/dashboard/individual",
-    );
-  };
-
-  const findAccountsByQuery = async (rawQuery: string) => {
-    const query = rawQuery.trim();
-    const cleanDigits = query.replace(/\D/g, "");
-
-    let phoneQuery = query;
-    if (cleanDigits.length === 10) {
-      phoneQuery = `+91${cleanDigits}`;
-    } else if (cleanDigits.length === 12 && cleanDigits.startsWith("91")) {
-      phoneQuery = `+${cleanDigits}`;
-    }
-
-    const orFilter = `kagaz_id.ilike.${query},email.ilike.${query},phone.eq.${phoneQuery},phone.eq.${query}`;
-
-    const [{ data: indProfile }, { data: orgProfile }] = await Promise.all([
-      supabase
-        .from("profiles")
-        .select("id, kagaz_id, full_name, email, pin_hash, is_verified")
-        .or(orFilter)
-        .maybeSingle(),
-      supabase
-        .from("company_profiles")
-        .select("id, kagaz_id, company_name, email, pin_hash, is_verified")
-        .or(orFilter)
-        .maybeSingle(),
-    ]);
-
-    return { indProfile, orgProfile };
-  };
-
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (lockRemainingSec > 0) return;
+
     const query = identifier.trim();
     const rawPin = pin.join("");
 
-    if (!query) {
-      setError("Please provide SutraNet ID, email, or phone.");
-      return;
-    }
-    if (pin.some((d) => d === "")) {
-      setError("Please enter complete 4-digit PIN.");
-      return;
-    }
+    if (!query) return setError("Please provide SutraNet ID, email, or phone.");
+    if (pin.some((d) => d === "")) return setError("Please enter 4-digit PIN.");
 
     setLoading(true);
     setError("");
-    setResetSuccessMsg("");
+    setSuccessMsg("");
 
     try {
-      const { indProfile, orgProfile } = await findAccountsByQuery(query);
+      const digits = query.replace(/\D/g, "");
+      const phoneQuery =
+        digits.length === 10
+          ? `+91${digits}`
+          : digits.length === 12 && digits.startsWith("91")
+            ? `+${digits}`
+            : query;
 
-      if (!indProfile && !orgProfile) {
+      const orFilter = `kagaz_id.ilike.${query},email.ilike.${query},phone.eq.${phoneQuery},phone.eq.${query}`;
+
+      const [{ data: ind }, { data: org }] = await Promise.all([
+        supabase
+          .from("profiles")
+          .select("id, kagaz_id, full_name, email, pin_hash, is_verified")
+          .or(orFilter)
+          .maybeSingle(),
+        supabase
+          .from("company_profiles")
+          .select("id, kagaz_id, company_name, email, pin_hash, is_verified")
+          .or(orFilter)
+          .maybeSingle(),
+      ]);
+
+      if (!ind && !org) {
         setError("Account not found with this identifier.");
-        setLoading(false);
         return;
       }
 
       const validMatches: MatchedWorkspace[] = [];
-      let hasGoogleOnlyAccount = false;
+      let googleOnly = false;
 
-      if (indProfile) {
-        if (!indProfile.pin_hash) {
-          hasGoogleOnlyAccount = true;
-        } else if (await bcrypt.compare(rawPin, indProfile.pin_hash)) {
+      if (ind) {
+        if (!ind.pin_hash) googleOnly = true;
+        else if (await bcrypt.compare(rawPin, ind.pin_hash)) {
           validMatches.push({
-            id: indProfile.id,
-            kagaz_id: indProfile.kagaz_id,
+            id: ind.id,
+            kagaz_id: ind.kagaz_id,
             role: "individual",
-            displayName: indProfile.full_name || "Individual Workspace",
-            email: indProfile.email || "",
-            is_verified: Boolean(indProfile.is_verified),
+            displayName: ind.full_name || "Individual Workspace",
+            email: ind.email || "",
+            is_verified: Boolean(ind.is_verified),
           });
         }
       }
 
-      if (orgProfile) {
-        if (!orgProfile.pin_hash) {
-          hasGoogleOnlyAccount = true;
-        } else if (await bcrypt.compare(rawPin, orgProfile.pin_hash)) {
+      if (org) {
+        if (!org.pin_hash) googleOnly = true;
+        else if (await bcrypt.compare(rawPin, org.pin_hash)) {
           validMatches.push({
-            id: orgProfile.id,
-            kagaz_id: orgProfile.kagaz_id,
+            id: org.id,
+            kagaz_id: org.kagaz_id,
             role: "organization",
-            displayName: orgProfile.company_name || "Organization Workspace",
-            email: orgProfile.email || "",
-            is_verified: Boolean(orgProfile.is_verified),
+            displayName: org.company_name || "Organization Workspace",
+            email: org.email || "",
+            is_verified: Boolean(org.is_verified),
           });
         }
       }
 
       if (validMatches.length > 1) {
+        clearFailedAttempts();
         setMatchedAccounts(validMatches);
-        setLoading(false);
         return;
       }
 
       if (validMatches.length === 1) {
-        await sendOtpToAccount(validMatches[0]);
+        await proceedWithMatchedAccount(validMatches[0]);
         return;
       }
 
-      if (hasGoogleOnlyAccount) {
+      if (googleOnly) {
         setError(
           "This account uses Google Sign-In. Please continue with Google.",
         );
       } else {
-        setError("Incorrect PIN. Please try again.");
+        recordFailedAttempt();
       }
-    } catch (err) {
-      console.error("DEBUG ERROR DETAILS:", err);
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to verify credentials. Check console for details.",
-      );
+    } catch {
+      setError("Failed to verify credentials.");
     } finally {
       setLoading(false);
     }
@@ -257,457 +333,59 @@ export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
 
   const handleVerifyLoginOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pendingAccount) return;
-
-    const cleanOtp = otp.trim();
-    if (cleanOtp.length !== 6) {
-      setError("Please enter the 6-digit verification code.");
-      return;
-    }
+    if (!pendingAccount || otp.trim().length !== 6) return;
 
     setVerifyingOtp(true);
     setError("");
-
     try {
       const res = await fetch("/api/verify-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: pendingAccount.email.trim().toLowerCase(),
-          otp: cleanOtp,
+          otp: otp.trim(),
         }),
       });
       const data = await res.json();
-
       if (!res.ok) {
         setError(data.error || "Invalid verification code.");
         setVerifyingOtp(false);
         return;
       }
-
-      await completeLoginAfterOtp(pendingAccount);
+      await enterWorkspace(pendingAccount);
     } catch {
-      setError("Verification failed. Please try again.");
+      setError("Verification failed.");
       setVerifyingOtp(false);
     }
   };
 
-  const handleResendLoginOtp = async (targetEmail: string) => {
-    if (!targetEmail || cooldown > 0) return;
-    setResending(true);
-    setError("");
-    try {
-      const res = await fetch("/api/send-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: targetEmail.trim().toLowerCase(),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Failed to resend code.");
-      } else {
-        setCooldown(60);
-      }
-    } catch {
-      setError("Failed to resend code.");
-    } finally {
-      setResending(false);
-    }
+  const formatLockTime = (totalSec: number) => {
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${mins}:${secs.toString().padStart(2, "0")}`;
   };
 
-  // ==================== FORGOT PIN HANDLERS ====================
-  const openForgotPin = () => {
-    setError("");
-    setResetSuccessMsg("");
-    setResetIdentifier(identifier.trim());
-    setResetTargets([]);
-    setOtp("");
-    setNewPin(["", "", "", ""]);
-    setConfirmNewPin(["", "", "", ""]);
-    setForgotStep("email");
-    setForgotMode(true);
-  };
-
-  const exitForgotPin = () => {
-    setForgotMode(false);
-    setError("");
-    setOtp("");
-  };
-
-  const handleSendResetOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const query = resetIdentifier.trim();
-    if (!query) {
-      setError("Please enter your registered Email, SutraNet ID, or Phone.");
-      return;
-    }
-
-    setLoading(true);
-    setError("");
-
-    try {
-      const { indProfile, orgProfile } = await findAccountsByQuery(query);
-
-      if (!indProfile && !orgProfile) {
-        setError("No account found with this identifier.");
-        setLoading(false);
-        return;
-      }
-
-      const targets: MatchedWorkspace[] = [];
-      if (indProfile && indProfile.email) {
-        targets.push({
-          id: indProfile.id,
-          kagaz_id: indProfile.kagaz_id,
-          role: "individual",
-          displayName: indProfile.full_name || "Individual Workspace",
-          email: indProfile.email,
-          is_verified: Boolean(indProfile.is_verified),
-        });
-      }
-      if (orgProfile && orgProfile.email) {
-        targets.push({
-          id: orgProfile.id,
-          kagaz_id: orgProfile.kagaz_id,
-          role: "organization",
-          displayName: orgProfile.company_name || "Organization Workspace",
-          email: orgProfile.email,
-          is_verified: Boolean(orgProfile.is_verified),
-        });
-      }
-
-      if (targets.length === 0) {
-        setError("No email address linked to this account.");
-        setLoading(false);
-        return;
-      }
-
-      const targetEmail = targets[0].email.trim().toLowerCase();
-
-      const res = await fetch("/api/send-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: targetEmail }),
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        setError(data.error || "Failed to send reset OTP.");
-        setLoading(false);
-        return;
-      }
-
-      setResetTargets(targets);
-      setResetEmail(targetEmail);
-      setCooldown(60);
-      setOtp("");
-      setForgotStep("otp");
-    } catch {
-      setError("Unable to send reset code right now. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleVerifyResetOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanOtp = otp.trim();
-    if (cleanOtp.length !== 6) {
-      setError("Please enter the 6-digit verification code.");
-      return;
-    }
-
-    setVerifyingOtp(true);
-    setError("");
-
-    try {
-      const res = await fetch("/api/verify-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: resetEmail, otp: cleanOtp }),
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        setError(data.error || "Invalid verification code.");
-        setVerifyingOtp(false);
-        return;
-      }
-
-      setForgotStep("new-pin");
-    } catch {
-      setError("Verification failed. Please try again.");
-    } finally {
-      setVerifyingOtp(false);
-    }
-  };
-
-  const handleSaveNewPin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const rawNew = newPin.join("");
-    const rawConfirm = confirmNewPin.join("");
-
-    if (newPin.some((d) => d === "")) {
-      setError("Please enter a complete 4-digit new PIN.");
-      return;
-    }
-    if (rawNew !== rawConfirm) {
-      setError("PINs do not match. Please try again.");
-      return;
-    }
-
-    setLoading(true);
-    setError("");
-
-    try {
-      const salt = await bcrypt.genSalt(10);
-      const pinHash = await bcrypt.hash(rawNew, salt);
-
-      // একই ইমেইলে যে কয়টি ওয়ার্কস্পেস ম্যাচ করেছে সবগুলোতে নতুন PIN ও is_verified আপডেট হবে
-      await Promise.all(
-        resetTargets.map((target) => {
-          const tableName =
-            target.role === "organization" ? "company_profiles" : "profiles";
-          return supabase
-            .from(tableName)
-            .update({ pin_hash: pinHash, is_verified: true })
-            .eq("id", target.id);
-        }),
-      );
-
-      setIdentifier(resetIdentifier || resetEmail);
-      setPin(["", "", "", ""]);
-      setForgotMode(false);
-      setResetSuccessMsg("PIN updated successfully! Log in with your new PIN.");
-    } catch {
-      setError("Failed to update PIN. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // ==================== FORGOT PIN UI FLOW ====================
+  // ==================== FORGOT / CHANGE PIN VIEW ====================
   if (forgotMode) {
     return (
-      <div className="w-full space-y-5">
-        <button
-          type="button"
-          onClick={exitForgotPin}
-          className="inline-flex items-center gap-1 text-[11px] font-mono uppercase text-neutral-400 hover:text-neutral-950 transition-colors cursor-pointer"
-        >
-          <ArrowLeft className="h-3 w-3" /> Back to Login
-        </button>
-
-        {forgotStep === "email" && (
-          <>
-            <div className="space-y-1">
-              <div className="flex items-center gap-1.5 text-neutral-500 text-[10px] font-mono uppercase tracking-widest">
-                <KeyRound className="h-3.5 w-3.5" />
-                <span>Reset Security PIN</span>
-              </div>
-              <h2 className="text-xl sm:text-2xl font-serif text-neutral-950">
-                Forgot your PIN?
-              </h2>
-              <p className="text-xs text-neutral-500 leading-relaxed">
-                Enter your SutraNet ID, email, or phone number. We will send a
-                6-digit OTP to your registered email.
-              </p>
-            </div>
-
-            <form onSubmit={handleSendResetOtp} className="space-y-4">
-              <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-neutral-600 mb-1.5">
-                  SutraNet ID / Email / Phone
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={resetIdentifier}
-                  onChange={(e) => {
-                    setError("");
-                    setResetIdentifier(e.target.value);
-                  }}
-                  placeholder="e.g. SN-96353-70085 or email"
-                  className="w-full border border-neutral-200 bg-neutral-50/50 px-3.5 sm:px-4 py-2.5 text-sm font-mono outline-none focus:border-neutral-950 focus:bg-white rounded-xs"
-                />
-              </div>
-
-              {error && (
-                <p className="text-xs text-red-600 font-mono">{error}</p>
-              )}
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="flex w-full items-center justify-center gap-2 bg-neutral-950 py-3 text-xs font-medium uppercase tracking-wider text-white hover:bg-neutral-800 transition-colors disabled:opacity-60 cursor-pointer rounded-xs"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>Sending Reset OTP...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Send Verification Code</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </>
-                )}
-              </button>
-            </form>
-          </>
-        )}
-
-        {forgotStep === "otp" && (
-          <>
-            <div className="space-y-1">
-              <div className="flex items-center gap-1.5 text-emerald-600 text-[10px] font-mono uppercase tracking-widest">
-                <MailCheck className="h-3.5 w-3.5" />
-                <span>Verify Identity</span>
-              </div>
-              <h2 className="text-xl sm:text-2xl font-serif text-neutral-950">
-                Enter Reset OTP.
-              </h2>
-              <p className="text-xs text-neutral-500 leading-relaxed">
-                We sent a 6-digit code to{" "}
-                <span className="font-mono text-neutral-900 font-medium">
-                  {maskEmail(resetEmail)}
-                </span>
-                .
-              </p>
-            </div>
-
-            <form onSubmit={handleVerifyResetOtp} className="space-y-4">
-              <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-neutral-600 mb-1.5">
-                  6-Digit OTP Code
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  required
-                  value={otp}
-                  onChange={(e) => {
-                    setError("");
-                    setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
-                  }}
-                  placeholder="000000"
-                  className="w-full border border-neutral-300 bg-neutral-50/50 px-4 py-3 text-center text-xl font-mono font-bold tracking-[0.4em] text-neutral-950 outline-none focus:border-neutral-950 focus:bg-white rounded-xs"
-                />
-              </div>
-
-              {error && (
-                <p className="text-center text-xs text-red-600 font-mono">
-                  {error}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={verifyingOtp || otp.length !== 6}
-                className="flex w-full items-center justify-center gap-2 bg-neutral-950 py-3 text-xs font-medium uppercase tracking-wider text-white hover:bg-neutral-800 transition-colors disabled:opacity-60 cursor-pointer rounded-xs"
-              >
-                {verifyingOtp ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>Verifying...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Verify &amp; Create New PIN</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </>
-                )}
-              </button>
-            </form>
-
-            <div className="flex items-center justify-between pt-1 text-xs">
-              <span className="text-neutral-500">
-                Didn&apos;t receive the code?
-              </span>
-              <button
-                type="button"
-                disabled={resending || cooldown > 0}
-                onClick={() => handleResendLoginOtp(resetEmail)}
-                className="inline-flex items-center gap-1 font-mono text-[11px] uppercase text-neutral-900 hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer disabled:cursor-not-allowed"
-              >
-                <RefreshCw
-                  className={`h-3 w-3 ${resending ? "animate-spin" : ""}`}
-                />
-                <span>
-                  {resending
-                    ? "Sending..."
-                    : cooldown > 0
-                      ? `Resend in ${cooldown}s`
-                      : "Resend OTP"}
-                </span>
-              </button>
-            </div>
-          </>
-        )}
-
-        {forgotStep === "new-pin" && (
-          <>
-            <div className="space-y-1">
-              <span className="text-[10px] font-mono uppercase tracking-widest text-emerald-600">
-                Identity Confirmed
-              </span>
-              <h2 className="text-xl sm:text-2xl font-serif text-neutral-950">
-                Set New 4-Digit PIN.
-              </h2>
-              <p className="text-xs text-neutral-500">
-                Choose a new 4-digit security PIN for your SutraNet account.
-              </p>
-            </div>
-
-            <form onSubmit={handleSaveNewPin} className="space-y-4">
-              <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-neutral-600 mb-2 text-center">
-                  New PIN
-                </label>
-                <PinInput pin={newPin} setPin={setNewPin} />
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-neutral-600 mb-2 text-center">
-                  Confirm New PIN
-                </label>
-                <PinInput pin={confirmNewPin} setPin={setConfirmNewPin} />
-              </div>
-
-              {error && (
-                <p className="text-center text-xs text-red-600 font-mono">
-                  {error}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="flex w-full items-center justify-center gap-2 bg-neutral-950 py-3 text-xs font-medium uppercase tracking-wider text-white hover:bg-neutral-800 transition-colors disabled:opacity-60 cursor-pointer rounded-xs"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>Updating PIN...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Save New PIN</span>
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                  </>
-                )}
-              </button>
-            </form>
-          </>
-        )}
-      </div>
+      <ForgotPinForm
+        initialIdentifier={identifier}
+        onBack={() => {
+          setForgotMode(false);
+          setError("");
+        }}
+        onSuccess={(updatedId) => {
+          clearFailedAttempts();
+          setIdentifier(updatedId);
+          setPin(["", "", "", ""]);
+          setForgotMode(false);
+          setSuccessMsg("PIN updated successfully! Log in with your new PIN.");
+        }}
+      />
     );
   }
 
-  // ==================== STEP: VERIFY LOGIN EMAIL OTP ====================
+  // ==================== NEW DEVICE OTP VERIFICATION VIEW ====================
   if (pendingAccount) {
     return (
       <div className="w-full space-y-5">
@@ -718,7 +396,7 @@ export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
             setOtp("");
             setError("");
           }}
-          className="inline-flex items-center gap-1 text-[11px] font-mono uppercase text-neutral-400 hover:text-neutral-950 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 text-[11px] font-mono uppercase text-neutral-400 hover:text-neutral-950 cursor-pointer"
         >
           <ArrowLeft className="h-3 w-3" /> Back to Login
         </button>
@@ -726,43 +404,34 @@ export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
         <div className="space-y-1">
           <div className="flex items-center gap-1.5 text-emerald-600 text-[10px] font-mono uppercase tracking-widest">
             <MailCheck className="h-3.5 w-3.5" />
-            <span>2-Step Email Verification</span>
+            <span>New Device Verification</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-serif text-neutral-950">
-            Verify Your Email.
+            Verify This Device.
           </h2>
           <p className="text-xs text-neutral-500 leading-relaxed">
-            Enter the 6-digit code sent to{" "}
+            First-time sign-in on this browser. Enter the 6-digit code sent to{" "}
             <span className="font-mono text-neutral-900 font-medium">
               {maskEmail(pendingAccount.email)}
-            </span>{" "}
-            to unlock{" "}
-            <span className="font-medium text-neutral-800">
-              {pendingAccount.displayName}
             </span>
             .
           </p>
         </div>
 
         <form onSubmit={handleVerifyLoginOtp} className="space-y-4">
-          <div>
-            <label className="block text-xs font-mono uppercase tracking-wider text-neutral-600 mb-1.5">
-              6-Digit OTP Code
-            </label>
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              required
-              value={otp}
-              onChange={(e) => {
-                setError("");
-                setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
-              }}
-              placeholder="000000"
-              className="w-full border border-neutral-300 bg-neutral-50/50 px-4 py-3 text-center text-xl font-mono font-bold tracking-[0.4em] text-neutral-950 outline-none focus:border-neutral-950 focus:bg-white rounded-xs"
-            />
-          </div>
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            required
+            value={otp}
+            onChange={(e) => {
+              setError("");
+              setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
+            }}
+            placeholder="000000"
+            className="w-full border border-neutral-300 bg-neutral-50/50 px-4 py-3 text-center text-xl font-mono font-bold tracking-[0.4em] outline-none focus:border-neutral-950 focus:bg-white rounded-xs"
+          />
 
           {error && (
             <p className="text-center text-xs text-red-600 font-mono">
@@ -773,41 +442,40 @@ export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
           <button
             type="submit"
             disabled={verifyingOtp || otp.length !== 6}
-            className="flex w-full items-center justify-center gap-2 bg-neutral-950 py-3 text-xs font-medium uppercase tracking-wider text-white hover:bg-neutral-800 transition-colors disabled:opacity-60 cursor-pointer rounded-xs"
+            className="flex w-full items-center justify-center gap-2 bg-neutral-950 py-3 text-xs font-medium uppercase tracking-wider text-white hover:bg-neutral-800 disabled:opacity-60 cursor-pointer rounded-xs"
           >
             {verifyingOtp ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                <span>Verifying &amp; Unlocking...</span>
-              </>
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
               <>
-                <span>Verify &amp; Enter Workspace</span>
-                <ArrowRight className="h-3.5 w-3.5" />
+                <span>Verify &amp; Trust Device</span>
+                <ShieldCheck className="h-3.5 w-3.5" />
               </>
             )}
           </button>
         </form>
 
         <div className="flex items-center justify-between pt-1 text-xs">
-          <span className="text-neutral-500">
-            Didn&apos;t receive the code?
-          </span>
+          <span className="text-neutral-500">Didn&apos;t receive it?</span>
           <button
             type="button"
             disabled={resending || cooldown > 0}
-            onClick={() => handleResendLoginOtp(pendingAccount.email)}
-            className="inline-flex items-center gap-1 font-mono text-[11px] uppercase text-neutral-900 hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer disabled:cursor-not-allowed"
+            onClick={async () => {
+              setResending(true);
+              setError("");
+              try {
+                await proceedWithMatchedAccount(pendingAccount);
+              } finally {
+                setResending(false);
+              }
+            }}
+            className="inline-flex items-center gap-1 font-mono text-[11px] uppercase text-neutral-900 hover:underline disabled:opacity-50 cursor-pointer"
           >
             <RefreshCw
               className={`h-3 w-3 ${resending ? "animate-spin" : ""}`}
             />
             <span>
-              {resending
-                ? "Sending..."
-                : cooldown > 0
-                  ? `Resend in ${cooldown}s`
-                  : "Resend OTP"}
+              {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend OTP"}
             </span>
           </button>
         </div>
@@ -815,29 +483,21 @@ export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
     );
   }
 
-  // ==================== STEP: WORKSPACE SWITCHER ====================
+  // ==================== WORKSPACE SWITCHER VIEW ====================
   if (matchedAccounts.length > 1) {
     return (
       <div className="w-full space-y-5">
         <button
           type="button"
           onClick={() => setMatchedAccounts([])}
-          className="inline-flex items-center gap-1 text-[11px] font-mono uppercase text-neutral-400 hover:text-neutral-950 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 text-[11px] font-mono uppercase text-neutral-400 hover:text-neutral-950 cursor-pointer"
         >
           <ArrowLeft className="h-3 w-3" /> Back
         </button>
 
-        <div className="space-y-1">
-          <span className="text-[10px] font-mono uppercase tracking-widest text-emerald-600">
-            Multiple Workspaces Found
-          </span>
-          <h2 className="text-xl sm:text-2xl font-serif text-neutral-950">
-            Select Workspace.
-          </h2>
-          <p className="text-xs text-neutral-500">
-            Choose which workspace you want to verify and unlock.
-          </p>
-        </div>
+        <h2 className="text-xl font-serif text-neutral-950">
+          Select Workspace.
+        </h2>
 
         <div className="space-y-3">
           {matchedAccounts.map((acc) => (
@@ -845,8 +505,8 @@ export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
               key={acc.id}
               type="button"
               disabled={loading}
-              onClick={() => sendOtpToAccount(acc)}
-              className="w-full border border-neutral-200 hover:border-neutral-950 p-4 flex items-center justify-between text-left transition-colors cursor-pointer rounded-xs disabled:opacity-60"
+              onClick={() => proceedWithMatchedAccount(acc)}
+              className="w-full border border-neutral-200 hover:border-neutral-950 p-4 flex items-center justify-between text-left cursor-pointer rounded-xs"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="h-9 w-9 border border-neutral-200 flex items-center justify-center shrink-0">
@@ -873,7 +533,7 @@ export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
     );
   }
 
-  // ==================== STEP: IDENTIFIER + PIN INPUT ====================
+  // ==================== MAIN LOGIN VIEW ====================
   return (
     <div className="w-full space-y-5">
       <div className="space-y-1">
@@ -885,10 +545,20 @@ export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
         </h2>
       </div>
 
-      {resetSuccessMsg && (
+      {successMsg && (
         <p className="text-[11px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xs">
-          {resetSuccessMsg}
+          {successMsg}
         </p>
+      )}
+
+      {lockRemainingSec > 0 && (
+        <div className="flex items-center gap-2 text-[11px] font-mono text-red-700 bg-red-50 border border-red-200 px-3 py-2.5 rounded-xs">
+          <Lock className="h-3.5 w-3.5 shrink-0" />
+          <span>
+            Locked due to 5 failed attempts. Try again in{" "}
+            <strong>{formatLockTime(lockRemainingSec)}</strong>.
+          </span>
+        </div>
       )}
 
       <form className="space-y-4" onSubmit={handleLogin}>
@@ -899,10 +569,11 @@ export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
           <input
             type="text"
             required
+            disabled={lockRemainingSec > 0}
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
             placeholder="e.g. SN-96353-70085 or 9876543210"
-            className="w-full border border-neutral-200 bg-neutral-50/50 px-3.5 sm:px-4 py-2.5 text-sm font-mono outline-none focus:border-neutral-950 focus:bg-white rounded-xs"
+            className="w-full border border-neutral-200 bg-neutral-50/50 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-neutral-950 focus:bg-white rounded-xs disabled:opacity-60"
           />
         </div>
 
@@ -914,38 +585,38 @@ export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
           <div className="text-center mt-2">
             <button
               type="button"
-              onClick={openForgotPin}
-              className="text-[11px] font-mono text-neutral-500 hover:text-neutral-950 underline transition-colors cursor-pointer"
+              onClick={() => {
+                setError("");
+                setSuccessMsg("");
+                setForgotMode(true);
+              }}
+              className="text-[11px] font-mono text-neutral-500 hover:text-neutral-950 underline cursor-pointer"
             >
-              Forgot PIN?
+              Forgot / Change PIN?
             </button>
           </div>
         </div>
 
-        {error && (
+        {error && lockRemainingSec === 0 && (
           <p className="text-center text-xs text-red-600 font-mono">{error}</p>
         )}
 
         <button
           type="submit"
-          disabled={loading}
-          className="flex w-full items-center justify-center gap-2 bg-neutral-950 py-3 text-xs font-medium uppercase tracking-wider text-white hover:bg-neutral-800 transition-colors disabled:opacity-60 cursor-pointer rounded-xs"
+          disabled={loading || lockRemainingSec > 0}
+          className="flex w-full items-center justify-center gap-2 bg-neutral-950 py-3 text-xs font-medium uppercase tracking-wider text-white hover:bg-neutral-800 disabled:opacity-60 cursor-pointer rounded-xs"
         >
           {loading ? (
-            <>
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              <span>Sending Verification Code...</span>
-            </>
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
             <>
-              <span>Continue with Email OTP</span>
+              <span>Unlock &amp; Enter</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </>
           )}
         </button>
       </form>
 
-      {/* ডিভাইডার এবং Google Sign-In বাটন */}
       <div className="relative flex items-center py-0.5">
         <div className="grow border-t border-neutral-200" />
         <span className="shrink mx-3 text-[10px] font-mono uppercase tracking-widest text-neutral-400">
@@ -960,7 +631,7 @@ export default function PinLoginForm({ onGoToRegister }: PinLoginFormProps) {
         <button
           type="button"
           onClick={onGoToRegister}
-          className="text-xs text-neutral-500 hover:text-neutral-950 transition-colors cursor-pointer"
+          className="text-xs text-neutral-500 hover:text-neutral-950 cursor-pointer"
         >
           New user?{" "}
           <span className="underline font-medium">Create SutraNet ID</span>

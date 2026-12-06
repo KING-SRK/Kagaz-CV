@@ -6,21 +6,28 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { getIndividualProfile } from "@/lib/individualService";
 import { getCompanyProfile } from "@/lib/organizationService";
+import {
+  getActiveSession,
+  createUserSession,
+  clearUserSession,
+} from "@/app/auth/_utils/session";
 
 export default function DashboardRedirect() {
   const router = useRouter();
 
   useEffect(() => {
     async function checkRoleAndRedirect() {
-      const activeId = localStorage.getItem("kagaz_active_id");
-      const savedRole = localStorage.getItem("kagaz_role");
+      // ✅ ২৪ ঘণ্টার অ্যাক্টিভ সেশন চেক করা হচ্ছে
+      const session = getActiveSession();
 
-      if (!activeId) {
+      if (!session) {
         router.replace("/auth");
         return;
       }
 
-      // ১. যদি লোকাল স্টোরেজে স্পষ্টভাবে 'individual' লেখা থাকে
+      const { id: activeId, role: savedRole } = session;
+
+      // ১. যদি সেশনে স্পষ্টভাবে 'individual' লেখা থাকে
       if (savedRole === "individual") {
         const { data: indData } = await getIndividualProfile(activeId);
         if (indData) {
@@ -29,7 +36,7 @@ export default function DashboardRedirect() {
         }
       }
 
-      // ২. যদি লোকাল স্টোরেজে স্পষ্টভাবে 'organization' লেখা থাকে
+      // ২. যদি সেশনে স্পষ্টভাবে 'organization' লেখা থাকে
       if (savedRole === "organization") {
         const { data: orgData } = await getCompanyProfile(activeId);
         if (orgData) {
@@ -38,25 +45,23 @@ export default function DashboardRedirect() {
         }
       }
 
-      // ৩. ফলব্যাক: যদি savedRole না থাকে, তবে ডেটাবেজ থেকে খুঁজে বের করা
+      // ৩. ফলব্যাক: ডেটাবেজ থেকে খুঁজে সেশন আপডেট করা
       const { data: indData } = await getIndividualProfile(activeId);
       if (indData) {
-        localStorage.setItem("kagaz_role", "individual");
+        createUserSession(activeId, indData.kagaz_id || "", "individual");
         router.replace("/dashboard/individual");
         return;
       }
 
       const { data: orgData } = await getCompanyProfile(activeId);
       if (orgData) {
-        localStorage.setItem("kagaz_role", "organization");
+        createUserSession(activeId, orgData.kagaz_id || "", "organization");
         router.replace("/dashboard/organization");
         return;
       }
 
-      // কোথাও না পাওয়া গেলে লগআউট করে /auth-এ পাঠানো
-      localStorage.removeItem("kagaz_active_id");
-      localStorage.removeItem("kagaz_card_id");
-      localStorage.removeItem("kagaz_role");
+      // কোথাও না পাওয়া গেলে সেশন মুছে /auth-এ পাঠানো
+      clearUserSession();
       router.replace("/auth");
     }
 

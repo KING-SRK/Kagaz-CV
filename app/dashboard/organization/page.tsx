@@ -12,13 +12,13 @@ import {
   ExternalLink,
   Loader2,
   ShieldCheck,
-  Shield,
 } from "lucide-react";
 import { toPng } from "html-to-image";
 import CompanySmartCard, { CompanyCardData } from "./CompanySmartCard";
 import { getCompanyProfile } from "@/lib/organizationService";
 import CompanyDetailsSection from "./CompanyDetailsSection";
 import CompanyPrivacyModal from "./components/CompanyPrivacyModal";
+import { getActiveSession } from "@/app/auth/_utils/session";
 
 export default function OrganizationDashboardPage() {
   const router = useRouter();
@@ -43,21 +43,27 @@ export default function OrganizationDashboardPage() {
 
   useEffect(() => {
     async function verifyAndLoadOrg() {
-      const activeId = localStorage.getItem("kagaz_active_id");
+      // ✅ ২৪ ঘণ্টার অ্যাক্টিভ সেশন চেক
+      const session = getActiveSession();
 
-      if (!activeId) {
+      if (!session) {
         router.replace("/auth");
         return;
       }
 
-      const { data, error } = await getCompanyProfile(activeId);
+      if (session.role === "individual") {
+        router.replace("/dashboard/individual");
+        return;
+      }
+
+      const { data, error } = await getCompanyProfile(session.id);
 
       if (error || !data) {
         router.replace("/dashboard/individual");
         return;
       }
 
-      setKagazId(data.kagaz_id || activeId);
+      setKagazId(data.kagaz_id || session.id);
 
       const primaryBranch = data.branches?.[0];
       const formattedAddress =
@@ -82,7 +88,6 @@ export default function OrganizationDashboardPage() {
 
     verifyAndLoadOrg();
 
-    // রিয়েলটাইম কার্ড আপডেট লিসেনার
     const handleOrgUpdate = (e: Event) => {
       const customEvent = e as CustomEvent;
       if (customEvent.detail) {
@@ -129,7 +134,7 @@ export default function OrganizationDashboardPage() {
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
-  // ⚡ এক ক্লিকেই কোম্পানির সামনের ও পেছনের দুটো পিঠ আলাদা HD ইমেজ হিসেবে ডাউনলোড হবে
+
   const handleDownloadCard = async () => {
     const frontEl = document.getElementById("org-card-front");
     const backEl = document.getElementById("org-card-back");
@@ -139,14 +144,12 @@ export default function OrganizationDashboardPage() {
     try {
       setDownloading(true);
 
-      // ১. সামনের পিঠ (Front Side) ডাউনলোড
       const frontDataUrl = await toPng(frontEl, {
         cacheBust: true,
         pixelRatio: 3,
         width: 440,
         height: 265,
         skipFonts: true,
-        // যদি গুগল ছবি ব্লক করে, তবুও কার্ড ডাউনলোড আটকাবেনা
         imagePlaceholder:
           "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
         style: {
@@ -161,10 +164,8 @@ export default function OrganizationDashboardPage() {
       frontLink.href = frontDataUrl;
       frontLink.click();
 
-      // সামান্য বিরতি দিয়ে পেছনের পিঠ ডাউনলোড (যাতে ব্রাউজার ডাউনলোড ব্লক না করে)
       await new Promise((resolve) => setTimeout(resolve, 400));
 
-      // ২. পেছনের পিঠ (Back Side) ডাউনলোড
       const backDataUrl = await toPng(backEl, {
         pixelRatio: 3,
         width: 440,
@@ -223,8 +224,8 @@ export default function OrganizationDashboardPage() {
 
               <p className="text-xs font-sans text-neutral-600 leading-relaxed">
                 Manage your organization&apos;s verified identity, branches,
-                products & services, team members, and official credentials in
-                one unified hub.
+                products &amp; services, team members, and official credentials
+                in one unified hub.
               </p>
             </div>
 
@@ -235,7 +236,6 @@ export default function OrganizationDashboardPage() {
 
               {/* 📱 রেসপন্সিভ অ্যাকশন বাটন বার */}
               <div className="w-full max-w-[360px] sm:max-w-[440px] grid grid-cols-2 sm:flex sm:items-center gap-2 mt-4">
-                {/* ১. Copy Link */}
                 <button
                   type="button"
                   onClick={handleCopyLink}
@@ -251,7 +251,6 @@ export default function OrganizationDashboardPage() {
                   </span>
                 </button>
 
-                {/* ২. Download Card */}
                 <button
                   type="button"
                   onClick={handleDownloadCard}
@@ -268,7 +267,6 @@ export default function OrganizationDashboardPage() {
                   </span>
                 </button>
 
-                {/* ৩. Privacy Settings & Public Page */}
                 <div className="col-span-2 sm:col-span-1 flex items-center gap-2">
                   <Link
                     href={`/p/${kagazId}`}
