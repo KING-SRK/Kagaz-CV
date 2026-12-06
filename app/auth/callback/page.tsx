@@ -12,6 +12,7 @@ import {
   Copy,
   Check,
   ShieldCheck,
+  Lock,
 } from "lucide-react";
 import bcrypt from "bcryptjs";
 import { supabase } from "@/lib/supabaseClient";
@@ -31,6 +32,7 @@ export default function AuthCallbackPage() {
     | "loading"
     | "switch-account"
     | "select-role"
+    | "verify-pin"
     | "set-pin"
     | "confirm-pin"
     | "success"
@@ -49,8 +51,14 @@ export default function AuthCallbackPage() {
     "individual" | "organization"
   >("individual");
 
+  const [activeAccount, setActiveAccount] = useState<ExistingAccount | null>(
+    null,
+  );
   const [existingRecordId, setExistingRecordId] = useState<string | null>(null);
   const [existingKagazId, setExistingKagazId] = useState<string | null>(null);
+
+  const [verifyPin, setVerifyPin] = useState<string[]>(["", "", "", ""]);
+  const [verifying, setVerifying] = useState(false);
 
   const [pin, setPin] = useState<string[]>(["", "", "", ""]);
   const [confirmPin, setConfirmPin] = useState<string[]>(["", "", "", ""]);
@@ -64,19 +72,18 @@ export default function AuthCallbackPage() {
     account: ExistingAccount,
     role: "individual" | "organization",
   ) => {
+    setSelectedRole(role);
+    setError("");
+
+    // আগে থেকে PIN সেট করা থাকলে Google লগইনের পরও PIN চাইবে
     if (account.pin_hash) {
-      localStorage.setItem("kagaz_active_id", account.id);
-      localStorage.setItem("kagaz_card_id", account.kagaz_id);
-      localStorage.setItem("kagaz_role", role);
-      router.replace(
-        role === "organization"
-          ? "/dashboard/organization"
-          : "/dashboard/individual",
-      );
+      setActiveAccount(account);
+      setVerifyPin(["", "", "", ""]);
+      setStep("verify-pin");
       return;
     }
 
-    setSelectedRole(role);
+    // কোনো কারণে পুরনো অ্যাকাউন্টে PIN না থাকলে নতুন PIN সেট করতে বলবে
     setExistingRecordId(account.id);
     setExistingKagazId(account.kagaz_id);
     setStep("set-pin");
@@ -84,7 +91,6 @@ export default function AuthCallbackPage() {
 
   useEffect(() => {
     async function handleCallback() {
-      // URL থেকে সরাসরি intent ও role পড়া হচ্ছে
       const params = new URLSearchParams(window.location.search);
       const intent = params.get("intent");
       const roleParam = params.get("role") as
@@ -127,7 +133,6 @@ export default function AuthCallbackPage() {
       setFoundInd(indProfile);
       setFoundOrg(orgProfile);
 
-      // যদি Register থেকে নির্দিষ্ট রোল সিলেক্ট করে আসে
       if (intent !== "login" && roleParam === "organization") {
         if (orgProfile) {
           proceedToAccount(orgProfile, "organization");
@@ -148,7 +153,6 @@ export default function AuthCallbackPage() {
         return;
       }
 
-      // Log In পেজ থেকে এলে: দুটো থাকলে সুইচার দেখাবে
       if (indProfile && orgProfile) {
         setStep("switch-account");
       } else if (indProfile) {
@@ -163,6 +167,45 @@ export default function AuthCallbackPage() {
     handleCallback();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Google লগইনের পর ৪-সংখ্যার PIN ভেরিফাই করার ফাংশন
+  const handleVerifyExistingPin = async () => {
+    if (!activeAccount || !activeAccount.pin_hash) return;
+
+    if (verifyPin.some((d) => d === "")) {
+      setError("Please enter your complete 4-digit PIN.");
+      return;
+    }
+
+    setVerifying(true);
+    setError("");
+
+    try {
+      const rawPin = verifyPin.join("");
+      const isMatch = await bcrypt.compare(rawPin, activeAccount.pin_hash);
+
+      if (!isMatch) {
+        setError("Incorrect PIN. Please try again.");
+        setVerifyPin(["", "", "", ""]);
+        setVerifying(false);
+        return;
+      }
+
+      localStorage.setItem("kagaz_active_id", activeAccount.id);
+      localStorage.setItem("kagaz_card_id", activeAccount.kagaz_id);
+      localStorage.setItem("kagaz_role", selectedRole);
+
+      router.replace(
+        selectedRole === "organization"
+          ? "/dashboard/organization"
+          : "/dashboard/individual",
+      );
+    } catch (err) {
+      console.error("PIN verification failed:", err);
+      setError("Verification failed. Please try again.");
+      setVerifying(false);
+    }
+  };
 
   const handleNextToConfirm = () => {
     if (pin.some((d) => d === "")) {
@@ -319,6 +362,69 @@ export default function AuthCallbackPage() {
   return (
     <div className="min-h-screen bg-[#FDFCFB] flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-md border border-neutral-200 bg-white p-6 sm:p-8 space-y-6 rounded-xs shadow-xs">
+        {/* ==================== VERIFY PIN (GOOGLE 2FA) ==================== */}
+        {step === "verify-pin" && googleUser && activeAccount && (
+          <div className="space-y-6">
+            <div className="space-y-1">
+              <span className="text-[10px] font-mono uppercase tracking-widest text-emerald-600 flex items-center gap-1">
+                <Lock className="h-3.5 w-3.5" /> 2-Step Verification •{" "}
+                {activeAccount.kagaz_id}
+              </span>
+              <h2 className="text-xl sm:text-2xl font-serif text-neutral-950">
+                Enter your 4-Digit PIN.
+              </h2>
+              <p className="text-xs text-neutral-500 font-light">
+                Google verified ({googleUser.email}). Enter your security PIN to
+                unlock your {selectedRole} workspace.
+              </p>
+            </div>
+
+            <PinInput pin={verifyPin} setPin={setVerifyPin} />
+
+            {error && (
+              <p className="text-center text-xs text-red-600 font-mono">
+                {error}
+              </p>
+            )}
+
+            <div className="flex gap-2">
+              {foundInd && foundOrg && (
+                <button
+                  type="button"
+                  disabled={verifying}
+                  onClick={() => {
+                    setError("");
+                    setStep("switch-account");
+                  }}
+                  className="border border-neutral-300 px-4 py-3 text-xs font-mono uppercase text-neutral-700 hover:bg-neutral-50 cursor-pointer rounded-xs"
+                >
+                  Switch
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={verifying}
+                onClick={handleVerifyExistingPin}
+                className="flex-1 flex items-center justify-center gap-2 bg-neutral-950 py-3 text-xs font-medium uppercase tracking-wider text-white hover:bg-neutral-800 transition-colors disabled:opacity-60 cursor-pointer rounded-xs"
+              >
+                {verifying ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Unlocking...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Unlock Workspace</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== SWITCH ACCOUNT ==================== */}
         {step === "switch-account" && googleUser && foundInd && foundOrg && (
           <div className="space-y-5">
             <div className="space-y-1">
@@ -383,6 +489,7 @@ export default function AuthCallbackPage() {
           </div>
         )}
 
+        {/* ==================== SELECT ROLE ==================== */}
         {step === "select-role" && googleUser && (
           <div className="space-y-5">
             <div className="space-y-1">
@@ -443,6 +550,7 @@ export default function AuthCallbackPage() {
           </div>
         )}
 
+        {/* ==================== SET PIN ==================== */}
         {step === "set-pin" && googleUser && (
           <div className="space-y-6">
             <div className="space-y-1">
@@ -454,7 +562,7 @@ export default function AuthCallbackPage() {
                 Set a 4-Digit PIN.
               </h2>
               <p className="text-xs text-neutral-500 font-light">
-                Required for quick PIN sign-in with your SutraNet ID or phone.
+                Required to unlock your workspace every time you sign in.
               </p>
             </div>
 
@@ -477,6 +585,7 @@ export default function AuthCallbackPage() {
           </div>
         )}
 
+        {/* ==================== CONFIRM PIN ==================== */}
         {step === "confirm-pin" && (
           <div className="space-y-6">
             <div className="space-y-1">
@@ -535,6 +644,7 @@ export default function AuthCallbackPage() {
           </div>
         )}
 
+        {/* ==================== SUCCESS ==================== */}
         {step === "success" && googleUser && (
           <div className="space-y-6">
             <div className="space-y-1 text-center">
@@ -574,8 +684,8 @@ export default function AuthCallbackPage() {
                 </div>
               </div>
               <p className="text-[10px] text-neutral-400 font-light leading-relaxed">
-                You can now log in using either Google or your SutraNet ID with
-                your 4-digit PIN.
+                Your workspace is protected with Google sign-in + your 4-digit
+                security PIN.
               </p>
             </div>
 

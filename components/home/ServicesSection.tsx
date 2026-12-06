@@ -6,6 +6,7 @@ import { motion } from "motion/react";
 import { FileText, IdCard, ShieldCheck, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import QuickCardDownloadModal from "./QuickCardDownloadModal";
+import QuickVerifyModal from "./QuickVerifyModal";
 
 function subscribeToStorage(callback: () => void) {
   if (typeof window === "undefined") return () => {};
@@ -25,6 +26,7 @@ function getServerSnapshot(): string | null {
 
 export default function ServicesSection() {
   const [downloadModalOpen, setDownloadModalOpen] = useState(false);
+  const [verifyModalOpen, setVerifyModalOpen] = useState(false);
 
   const activeKagazId = useSyncExternalStore(
     subscribeToStorage,
@@ -62,16 +64,16 @@ export default function ServicesSection() {
     {
       title: "Verified Status & Profile",
       tagline:
-        "Check verification status and open your public SutraNet record.",
+        "Search any SutraNet ID to check verification status and masked identity.",
       points: [
-        "View live /p/[id] verified record",
-        "Check person or company status",
-        "Shareable identity & QR profile",
+        "Instant ID verification check",
+        "Privacy-masked contact details",
+        "Direct link to public /p/[id] record",
       ],
       icon: ShieldCheck,
       link: activeKagazId ? `/p/${encodeURIComponent(activeKagazId)}` : "/auth",
-      cta: "Check Verified Profile",
-      action: "link" as const,
+      cta: "Check Verified Status",
+      action: "verify_modal" as const,
     },
   ];
 
@@ -128,7 +130,7 @@ export default function ServicesSection() {
 
                   <div className="inline-flex items-center justify-between border-t border-neutral-100 pt-4 text-xs font-mono uppercase tracking-wider text-neutral-950 group-hover:underline w-full">
                     <span>{item.cta}</span>
-                    <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0" />
+                    <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group:-translate-y-0.5 shrink-0" />
                   </div>
                 </>
               );
@@ -142,10 +144,15 @@ export default function ServicesSection() {
                   transition={{ duration: 0.5, delay: index * 0.08 }}
                   className="h-full"
                 >
-                  {item.action === "download_modal" ? (
+                  {item.action === "download_modal" ||
+                  item.action === "verify_modal" ? (
                     <button
                       type="button"
-                      onClick={() => setDownloadModalOpen(true)}
+                      onClick={() =>
+                        item.action === "download_modal"
+                          ? setDownloadModalOpen(true)
+                          : setVerifyModalOpen(true)
+                      }
                       className="group flex h-full w-full text-left flex-col justify-between border border-neutral-200 bg-white p-5 sm:p-6 rounded-xs transition-all duration-300 hover:border-neutral-950 hover:shadow-md cursor-pointer"
                     >
                       {cardInner}
@@ -168,6 +175,12 @@ export default function ServicesSection() {
       <QuickCardDownloadModal
         isOpen={downloadModalOpen}
         onClose={() => setDownloadModalOpen(false)}
+      />
+
+      <QuickVerifyModal
+        key={verifyModalOpen ? "open" : "closed"}
+        isOpen={verifyModalOpen}
+        onClose={() => setVerifyModalOpen(false)}
       />
     </>
   );

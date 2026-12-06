@@ -200,6 +200,7 @@ export default function CreateCvPage() {
   }, [logCvDownload]);
 
   const handleDownloadPdf = () => {
+    if (!hasRealCvData) return;
     setIsPrinting(true);
 
     const trimmedName = cvData.fullName.trim();
@@ -257,6 +258,28 @@ export default function CreateCvPage() {
     }
     setLoadingProfile(false);
   };
+
+  const hasRealCvData = Boolean(
+    cvData.avatarUrl ||
+    cvData.fullName?.trim() ||
+    cvData.title?.trim() ||
+    cvData.email?.trim() ||
+    cvData.phone?.trim() ||
+    cvData.location?.trim() ||
+    cvData.objective?.trim() ||
+    cvData.summary?.trim() ||
+    cvData.experience?.some(
+      (e) =>
+        e.designation?.trim() ||
+        e.company?.trim() ||
+        e.responsibilities?.trim(),
+    ) ||
+    cvData.projects?.some((p) => p.title?.trim() || p.description?.trim()) ||
+    cvData.education?.some(
+      (ed) => ed.degree?.trim() || ed.institution?.trim(),
+    ) ||
+    cvData.skills?.some((s) => s.trim()),
+  );
 
   const effectiveScale = isPrinting ? 1 : previewScale;
 
@@ -536,11 +559,22 @@ export default function CreateCvPage() {
         <button
           type="button"
           onClick={handleDownloadPdf}
-          disabled={isPrinting}
-          className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 bg-neutral-950 text-white text-[10px] font-mono uppercase tracking-wider rounded-xs hover:bg-neutral-800 cursor-pointer shadow-xs transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+          disabled={isPrinting || !hasRealCvData}
+          title={
+            !hasRealCvData
+              ? "Please enter your details before downloading"
+              : "Download CV as PDF"
+          }
+          className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 bg-neutral-950 text-white text-[10px] font-mono uppercase tracking-wider rounded-xs hover:bg-neutral-800 cursor-pointer shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Download className="h-3.5 w-3.5 text-emerald-400" />
-          <span>{isPrinting ? "Preparing..." : "Download PDF"}</span>
+          <span>
+            {isPrinting
+              ? "Preparing..."
+              : !hasRealCvData
+                ? "Add Details to Download"
+                : "Download PDF"}
+          </span>
         </button>
       </div>
     </div>

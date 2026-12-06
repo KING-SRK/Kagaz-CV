@@ -1,10 +1,16 @@
 // app/auth/_components/RegisterForm.tsx
 "use client";
 
-import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Loader2,
+  MailCheck,
+  RefreshCw,
+} from "lucide-react";
 import PhoneInput from "react-phone-number-input";
 import "react-phone-number-input/style.css";
-import { Dispatch, SetStateAction, useState } from "react";
+import { Dispatch, SetStateAction, useEffect, useState } from "react";
 import GoogleAuthButton from "./GoogleAuthButton";
 import { supabase } from "@/lib/supabaseClient";
 
@@ -25,8 +31,34 @@ export default function RegisterForm({
   formData,
   setFormData,
 }: RegisterFormProps) {
+  const [step, setStep] = useState<"details" | "verify-otp">("details");
+  const [otp, setOtp] = useState("");
   const [checking, setChecking] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setInterval(() => {
+      setCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldown]);
+
+  const sendOtpToEmail = async (email: string) => {
+    const res = await fetch("/api/send-otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || "Failed to send verification code.");
+    }
+    setCooldown(60); // ১ মিনিট বিরতি শুরু
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,14 +109,183 @@ export default function RegisterForm({
         }
       }
 
-      onProceedToPin();
-    } catch {
-      setError("Unable to verify details right now. Please try again.");
+      // ৩. Brevo SMTP দিয়ে ইমেইলে ৬-সংখ্যার OTP পাঠানো
+      await sendOtpToEmail(cleanEmail);
+      setOtp("");
+      setStep("verify-otp");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to send verification code right now.",
+      );
     } finally {
       setChecking(false);
     }
   };
 
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+
+    const cleanOtp = otp.trim();
+    if (cleanOtp.length !== 6) {
+      setError("Please enter the 6-digit code sent to your email.");
+      return;
+    }
+
+    setVerifyingOtp(true);
+    try {
+      const res = await fetch("/api/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: formData.email.trim().toLowerCase(),
+          otp: cleanOtp,
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(data.error || "Invalid verification code.");
+        setVerifyingOtp(false);
+        return;
+      }
+
+      onProceedToPin();
+    } catch {
+      setError("Verification failed. Please try again.");
+    } finally {
+      setVerifyingOtp(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (cooldown > 0) return;
+    setError("");
+    setResending(true);
+    try {
+      await sendOtpToEmail(formData.email.trim().toLowerCase());
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to resend verification code.",
+      );
+    } finally {
+      setResending(false);
+    }
+  };
+
+  // ==================== OTP VERIFICATION STEP ====================
+  if (step === "verify-otp") {
+    return (
+      <div className="w-full space-y-5">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setError("");
+              setStep("details");
+            }}
+            className="inline-flex items-center gap-1 text-[11px] font-mono uppercase text-neutral-400 hover:text-neutral-950 transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="h-3 w-3" /> Change Email
+          </button>
+          <span className="text-[10px] font-mono uppercase bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-emerald-700 rounded-xs">
+            Email Verification
+          </span>
+        </div>
+
+        <div className="space-y-1">
+          <div className="flex items-center gap-1.5 text-emerald-600 text-[10px] font-mono uppercase tracking-widest">
+            <MailCheck className="h-3.5 w-3.5" />
+            <span>Code Sent</span>
+          </div>
+          <h3 className="text-lg sm:text-xl font-serif text-neutral-950">
+            Check your inbox.
+          </h3>
+          <p className="text-xs text-neutral-500 leading-relaxed">
+            We sent a 6-digit verification code to{" "}
+            <span className="font-mono text-neutral-900 font-medium break-all">
+              {formData.email.trim().toLowerCase()}
+            </span>
+            .
+          </p>
+        </div>
+
+        <form onSubmit={handleVerifyOtp} className="space-y-4">
+          <div>
+            <label className="block text-xs font-mono uppercase tracking-wider text-neutral-600 mb-1.5">
+              6-Digit Verification Code
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              required
+              value={otp}
+              onChange={(e) => {
+                setError("");
+                setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
+              }}
+              placeholder="000000"
+              className="w-full border border-neutral-300 bg-neutral-50/50 px-4 py-3 text-center text-xl font-mono font-bold tracking-[0.4em] text-neutral-950 outline-none focus:border-neutral-950 focus:bg-white rounded-xs"
+            />
+          </div>
+
+          {error && (
+            <p className="text-[11px] font-mono text-red-600 bg-red-50 border border-red-200 px-3 py-2 rounded-xs">
+              {error}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={verifyingOtp || otp.length !== 6}
+            className="flex w-full items-center justify-center gap-2 bg-neutral-950 py-3 text-xs font-medium uppercase tracking-wider text-white hover:bg-neutral-800 disabled:opacity-60 transition-colors cursor-pointer rounded-xs"
+          >
+            {verifyingOtp ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>Verifying Code...</span>
+              </>
+            ) : (
+              <>
+                <span>Verify &amp; Set PIN</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </>
+            )}
+          </button>
+        </form>
+
+        <div className="flex items-center justify-between pt-1 text-xs">
+          <span className="text-neutral-500">
+            Didn&apos;t receive the code?
+          </span>
+          <button
+            type="button"
+            disabled={resending || cooldown > 0}
+            onClick={handleResendOtp}
+            className="inline-flex items-center gap-1 font-mono text-[11px] uppercase text-neutral-900 hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer disabled:cursor-not-allowed"
+          >
+            <RefreshCw
+              className={`h-3 w-3 ${resending ? "animate-spin" : ""}`}
+            />
+            <span>
+              {resending
+                ? "Sending..."
+                : cooldown > 0
+                  ? `Resend in ${cooldown}s`
+                  : "Resend OTP"}
+            </span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ==================== REGISTRATION DETAILS STEP ====================
   return (
     <div className="w-full space-y-5">
       <div className="flex items-center justify-between gap-2">
@@ -168,11 +369,11 @@ export default function RegisterForm({
           {checking ? (
             <>
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              <span>Checking Availability...</span>
+              <span>Sending Verification Code...</span>
             </>
           ) : (
             <>
-              <span>Continue to Set PIN</span>
+              <span>Verify Email &amp; Continue</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </>
           )}

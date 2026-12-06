@@ -71,6 +71,7 @@ export default function PinSetup({
               phone: phone || "",
               role: "organization",
               pin_hash: pinHash,
+              is_verified: true,
             },
           ])
           .select("id")
@@ -97,6 +98,7 @@ export default function PinSetup({
               phone: phone || "",
               role: "individual",
               pin_hash: pinHash,
+              is_verified: true,
             },
           ])
           .select("id")
