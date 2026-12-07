@@ -1,12 +1,36 @@
 // components/HeroSection.tsx
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
-import { QrCode, ArrowUpRight, Users } from "lucide-react";
+import { QrCode, ArrowUpRight, User } from "lucide-react";
 import Image from "next/image";
+import { supabase } from "@/lib/supabaseClient";
+import { getActiveSession } from "@/app/auth/_utils/session";
 
 export default function HeroSection() {
+  const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
+
+  useEffect(() => {
+    const checkSession = () => {
+      const session = getActiveSession();
+      setIsLoggedIn(Boolean(session));
+    };
+
+    checkSession();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(() => {
+      checkSession();
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, []);
+
   return (
     <section className="relative bg-[#FDFCFB] text-[#141414] px-4 sm:px-6 lg:px-8 pt-4 pb-14 sm:pt-6 sm:pb-16 lg:pt-8 lg:pb-20 overflow-x-clip">
       <div className="mx-auto w-full">
@@ -54,7 +78,7 @@ export default function HeroSection() {
               so anyone can verify your profile in one scan.
             </motion.p>
 
-            {/* শুধুমাত্র বাটন দুটো মোবাইলে সেন্টার, ডেস্কটপে লেফট-অ্যালাইনড */}
+            {/* বাটন দুটো মোবাইলে সেন্টার, ডেস্কটপে লেফট-অ্যালাইনড */}
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -74,11 +98,11 @@ export default function HeroSection() {
               </Link>
 
               <Link
-                href="/find-talent"
+                href={isLoggedIn ? "/dashboard" : "/auth"}
                 className="inline-flex items-center justify-center gap-1.5 sm:gap-2 bg-white border border-neutral-300 text-neutral-900 px-4 sm:px-6 py-2.5 sm:py-3.5 text-[11px] sm:text-xs font-mono uppercase tracking-wider rounded-xs hover:border-neutral-950 hover:bg-neutral-50 active:bg-neutral-100 transition-colors whitespace-nowrap"
               >
-                <Users className="h-3.5 w-3.5 text-neutral-600 shrink-0" />
-                <span>Explore Talent</span>
+                <User className="h-3.5 w-3.5 text-neutral-600 shrink-0" />
+                <span>{isLoggedIn ? "My Account" : "Create Account"}</span>
               </Link>
             </motion.div>
 
@@ -123,7 +147,7 @@ export default function HeroSection() {
             transition={{ duration: 1, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
             className="lg:col-span-5 relative pb-10 sm:pb-8 max-w-md mx-auto w-full"
           >
-            {/* মূল ইমেজ ফ্রেম (বাড়তি টেক্সট ওভারলে ছাড়া পরিষ্কার ভিজ্যুয়াল) */}
+            {/* মূল ইমেজ ফ্রেম (বাড়তি টেক্সট ওভারলে ছাড়া পরিষ্কার ভিজ্যুয়াল) */}
             <div className="group relative aspect-4/5 w-full overflow-hidden bg-neutral-100 border border-neutral-200 shadow-[0_20px_50px_rgba(0,0,0,0.06)] rounded-tl-full rounded-tr-full">
               <Image
                 src="/images/image.png"
