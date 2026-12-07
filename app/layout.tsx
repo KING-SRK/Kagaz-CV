@@ -165,9 +165,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </Suspense>
         <main className="flex-1">{children}</main>
         <Footer />
-
-        <Footer />
-
         {/* 🚀 Grow Tech Custom Analytics */}
         <Suspense fallback={null}>
           <AnalyticsTracker site="sutranet" />
