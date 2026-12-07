@@ -14,7 +14,7 @@ import {
 import EnterpriseFilters from "./components/EnterpriseFilters";
 import EnterpriseCard from "./components/EnterpriseCard";
 
-// সমৃদ্ধ ও ভেরিফায়েড অর্গানাইজেশনগুলোকে আগে দেখানোর স্কোর
+// সমৃদ্ধ ও ভেরিফায়েড অর্গানাইজেশনগুলোকে আগে দেখানোর স্কোর
 function getOrgRichnessScore(org: EnterpriseProfile): number {
   const vis: OrganizationVisibility = {
     ...DEFAULT_ORG_VISIBILITY,
@@ -43,7 +43,7 @@ function FindEnterpriseContent() {
   const [organizations, setOrganizations] = useState<EnterpriseProfile[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
-  // সার্চ ও ফিল্টার স্টেট (URL থেকে ?q= থাকলে শুরুতেই বসিয়ে নেবে)
+  // সার্চ ও ফিল্টার স্টেট (URL থেকে ?q= থাকলে শুরুতেই বসিয়ে নেবে)
   const [searchQuery, setSearchQuery] = useState<string>(
     () => searchParams.get("q") || "",
   );
@@ -54,7 +54,9 @@ function FindEnterpriseContent() {
   const [selectedLocation, setSelectedLocation] = useState<string>("");
   const [onlyVerified, setOnlyVerified] = useState<boolean>(false);
   const [onlyHiring, setOnlyHiring] = useState<boolean>(false);
-  const [sortBy, setSortBy] = useState<"recommended" | "recent">("recommended");
+  const [sortBy, setSortBy] = useState<"recommended" | "views" | "recent">(
+    "recommended",
+  );
 
   const [mobileFilterOpen, setMobileFilterOpen] = useState<boolean>(false);
   const [visibleCount, setVisibleCount] = useState<number>(ITEMS_PER_PAGE);
@@ -280,10 +282,34 @@ function FindEnterpriseContent() {
       return true;
     });
 
+    if (sortBy === "views") {
+      return [...filtered].sort((a, b) => {
+        const viewsA = Number(a.views_count) || 0;
+        const viewsB = Number(b.views_count) || 0;
+        if (viewsB !== viewsA) return viewsB - viewsA;
+
+        const scoreDiff = getOrgRichnessScore(b) - getOrgRichnessScore(a);
+        if (scoreDiff !== 0) return scoreDiff;
+
+        const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
+        const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
+        return timeB - timeA;
+      });
+    }
+
     if (sortBy === "recommended") {
-      return [...filtered].sort(
-        (a, b) => getOrgRichnessScore(b) - getOrgRichnessScore(a),
-      );
+      return [...filtered].sort((a, b) => {
+        const scoreDiff = getOrgRichnessScore(b) - getOrgRichnessScore(a);
+        if (scoreDiff !== 0) return scoreDiff;
+
+        const viewsA = Number(a.views_count) || 0;
+        const viewsB = Number(b.views_count) || 0;
+        if (viewsB !== viewsA) return viewsB - viewsA;
+
+        const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
+        const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
+        return timeB - timeA;
+      });
     }
     return filtered;
   }, [
@@ -371,12 +397,15 @@ function FindEnterpriseContent() {
               <select
                 value={sortBy}
                 onChange={(e) =>
-                  setSortBy(e.target.value as "recommended" | "recent")
+                  setSortBy(
+                    e.target.value as "recommended" | "views" | "recent",
+                  )
                 }
                 aria-label="Sort results"
                 className="flex-1 sm:flex-none min-w-0 px-3 py-2.5 text-xs font-mono uppercase border border-neutral-300 bg-white text-neutral-800 rounded-xs focus:outline-none focus:border-neutral-950 cursor-pointer truncate"
               >
                 <option value="recommended">Sort: Top &amp; Verified</option>
+                <option value="views">Sort: Most Viewed</option>
                 <option value="recent">Sort: Recently Joined</option>
               </select>
 
@@ -401,7 +430,7 @@ function FindEnterpriseContent() {
       {/* ৩. মেইন কন্টেন্ট গ্রিড */}
       <main className="w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
-          {/* ফিল্টার সাইডবার ও মোবাইল ড্রয়ার */}
+          {/* ফিল্টার সাইডবার ও মোবাইল ড্রয়ার */}
           <EnterpriseFilters
             availableIndustries={availableIndustries}
             selectedIndustry={selectedIndustry}
@@ -487,7 +516,7 @@ function FindEnterpriseContent() {
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3.5 sm:gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
                   {displayedOrgs.map((org) => (
                     <EnterpriseCard key={org.id} org={org} />
                   ))}

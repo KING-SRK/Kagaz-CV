@@ -53,6 +53,7 @@ export interface EnterpriseProfile {
   employee_count?: string;
   founding_year?: string;
   is_verified?: boolean;
+  views_count?: number;
   services?: {
     title?: string;
     name?: string;

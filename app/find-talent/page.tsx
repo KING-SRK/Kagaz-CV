@@ -13,7 +13,7 @@ import { TalentProfile, ITEMS_PER_PAGE } from "./types";
 import TalentFilters from "./components/TalentFilters";
 import TalentCard from "./components/TalentCard";
 
-// প্রোফাইলটি কতটা তথ্যপূর্ণ তা বের করার স্কোর ফাংশন (যাতে সমৃদ্ধ প্রোফাইলগুলো আগে দেখায়)
+// প্রোফাইলটি কতটা তথ্যপূর্ণ তা বের করার স্কোর ফাংশন (যাতে সমৃদ্ধ প্রোফাইলগুলো আগে দেখায়)
 function getProfileRichnessScore(p: TalentProfile): number {
   const vis: IndividualVisibility = {
     ...DEFAULT_INDIVIDUAL_VISIBILITY,
@@ -37,7 +37,7 @@ function FindTalentContent() {
   const [profiles, setProfiles] = useState<TalentProfile[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
-  // সার্চ ও ফিল্টার স্টেট (URL থেকে ?q= থাকলে শুরুতেই বসিয়ে নেবে)
+  // সার্চ ও ফিল্টার স্টেট (URL থেকে ?q= থাকলে শুরুতেই বসিয়ে নেবে)
   const [searchQuery, setSearchQuery] = useState<string>(
     () => searchParams.get("q") || "",
   );
@@ -50,12 +50,14 @@ function FindTalentContent() {
   const [onlyVerified, setOnlyVerified] = useState<boolean>(false);
   const [onlyOpenToJob, setOnlyOpenToJob] = useState<boolean>(false);
   const [onlyFreelance, setOnlyFreelance] = useState<boolean>(false);
-  const [sortBy, setSortBy] = useState<"recommended" | "recent">("recommended");
+  const [sortBy, setSortBy] = useState<"recommended" | "views" | "recent">(
+    "recommended",
+  );
 
   const [mobileFilterOpen, setMobileFilterOpen] = useState<boolean>(false);
   const [visibleCount, setVisibleCount] = useState<number>(ITEMS_PER_PAGE);
 
-  // ১. Supabase থেকে প্রোফাইল লোড করা
+  // ১. Supabase থেকে প্রোফাইল লোড করা (views_count সহ)
   useEffect(() => {
     let isMounted = true;
 
@@ -64,7 +66,7 @@ function FindTalentContent() {
       const { data, error } = await supabase
         .from("profiles")
         .select(
-          "id, kagaz_id, full_name, title, sector, bio, avatar_url, city, state, country, is_verified, skills, experience, projects, career_preferences, public_visibility, created_at, profile_education(degree, institution)",
+          "id, kagaz_id, full_name, title, sector, bio, avatar_url, city, state, country, is_verified, views_count, skills, experience, projects, career_preferences, public_visibility, created_at, profile_education(degree, institution)",
         )
         .not("full_name", "is", null)
         .order("created_at", { ascending: false })
@@ -106,7 +108,7 @@ function FindTalentContent() {
     return ["All", ...Array.from(sectors).sort()];
   }, [profiles]);
 
-  // ৩. ডাটাবেসের স্কিল + জনপ্রিয় ডিফল্ট স্কিলস
+  // ৩. ডাটাবেসের স্কিল + জনপ্রিয় ডিফল্ট স্কিলস
   const popularSkills = useMemo(() => {
     const freqMap = new Map<string, { label: string; count: number }>();
     profiles.forEach((p) => {
@@ -241,10 +243,36 @@ function FindTalentContent() {
       return true;
     });
 
+    if (sortBy === "views") {
+      return [...filtered].sort((a, b) => {
+        const viewsA = Number(a.views_count) || 0;
+        const viewsB = Number(b.views_count) || 0;
+        if (viewsB !== viewsA) return viewsB - viewsA;
+
+        const scoreDiff =
+          getProfileRichnessScore(b) - getProfileRichnessScore(a);
+        if (scoreDiff !== 0) return scoreDiff;
+
+        const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
+        const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
+        return timeB - timeA;
+      });
+    }
+
     if (sortBy === "recommended") {
-      return [...filtered].sort(
-        (a, b) => getProfileRichnessScore(b) - getProfileRichnessScore(a),
-      );
+      return [...filtered].sort((a, b) => {
+        const scoreDiff =
+          getProfileRichnessScore(b) - getProfileRichnessScore(a);
+        if (scoreDiff !== 0) return scoreDiff;
+
+        const viewsA = Number(a.views_count) || 0;
+        const viewsB = Number(b.views_count) || 0;
+        if (viewsB !== viewsA) return viewsB - viewsA;
+
+        const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
+        const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
+        return timeB - timeA;
+      });
     }
     return filtered;
   }, [
@@ -335,12 +363,15 @@ function FindTalentContent() {
               <select
                 value={sortBy}
                 onChange={(e) =>
-                  setSortBy(e.target.value as "recommended" | "recent")
+                  setSortBy(
+                    e.target.value as "recommended" | "views" | "recent",
+                  )
                 }
                 aria-label="Sort results"
                 className="flex-1 sm:flex-none min-w-0 px-3 py-2.5 text-xs font-mono uppercase border border-neutral-300 bg-white text-neutral-800 rounded-xs focus:outline-none focus:border-neutral-950 cursor-pointer truncate"
               >
                 <option value="recommended">Sort: Top &amp; Verified</option>
+                <option value="views">Sort: Most Viewed</option>
                 <option value="recent">Sort: Recently Joined</option>
               </select>
 
@@ -365,7 +396,7 @@ function FindTalentContent() {
       {/* ৩. মেইন কন্টেন্ট গ্রিড */}
       <main className="w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
-          {/* ফিল্টার সাইডবার ও মোবাইল ড্রয়ার */}
+          {/* ফিল্টার সাইডবার ও মোবাইল ড্রয়ার */}
           <TalentFilters
             availableSectors={availableSectors}
             selectedSector={selectedSector}
@@ -455,7 +486,7 @@ function FindTalentContent() {
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3.5 sm:gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
                   {displayedTalents.map((person) => (
                     <TalentCard key={person.id} person={person} />
                   ))}

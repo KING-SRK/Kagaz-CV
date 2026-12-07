@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { supabase } from "@/lib/supabaseClient";
 import PublicIdentityClient from "./components/PublicIdentityClient";
@@ -107,7 +108,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     };
   }
 
-  // ৩. কোনো রেকর্ড না পাওয়া গেলে ডিফল্ট মেটাডেটা
+  // ৩. কোনো রেকর্ড না পাওয়া গেলে ডিফল্ট মেটাডেটা
   return {
     title: `Identity ${kagazId} — Not Found`,
     description: "Verify digital identities and business profiles on SutraNet.",
@@ -118,6 +119,25 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default function PublicIdentityPage() {
-  return <PublicIdentityClient />;
+async function ResolvedPublicIdentity({ params }: Props) {
+  const resolvedParams = await params;
+  const kagazId = decodeURIComponent(resolvedParams.kagazId || "");
+
+  return <PublicIdentityClient kagazId={kagazId} />;
+}
+
+export default function PublicIdentityPage({ params }: Props) {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-[calc(100vh-64px)] bg-neutral-50 flex items-center justify-center p-4">
+          <p className="text-xs font-mono uppercase tracking-widest text-neutral-500">
+            Loading Identity...
+          </p>
+        </div>
+      }
+    >
+      <ResolvedPublicIdentity params={params} />
+    </Suspense>
+  );
 }

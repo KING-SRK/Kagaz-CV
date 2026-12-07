@@ -12,6 +12,7 @@ import {
   Building2,
   FolderGit2,
   GraduationCap,
+  Eye,
 } from "lucide-react";
 import {
   DEFAULT_INDIVIDUAL_VISIBILITY,
@@ -64,14 +65,36 @@ export default function TalentCard({ person }: { person: TalentProfile }) {
   const showFreelanceBadge =
     vis.career_preferences && person.career_preferences?.availableForFreelance;
 
+  // প্রোফাইল ভিউ কাউন্ট নিরাপদে পড়া
+  const rawViews =
+    (person as TalentProfile & { views_count?: number; views?: number })
+      .views_count ??
+    (person as TalentProfile & { views_count?: number; views?: number })
+      .views ??
+    0;
+  const viewsCount = Number(rawViews) || 0;
+
   return (
     <div className="bg-white border border-neutral-300 hover:border-neutral-950 rounded-sm overflow-hidden flex flex-col justify-between shadow-xs hover:shadow-lg transition-all duration-300 group min-w-0">
       <div>
-        {/* ১. ক্লিন টপ আইডি স্ট্রিপ */}
+        {/* ১. ক্লিন টপ আইডি স্ট্রিপ + ভিউ কাউন্টার */}
         <div className="px-3.5 sm:px-4 py-2 bg-neutral-50 border-b border-neutral-200/80 flex items-center justify-between gap-2">
-          <span className="text-[9.5px] font-mono uppercase tracking-widest text-neutral-500 truncate">
-            ● SutraNet ID
-          </span>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[9.5px] font-mono uppercase tracking-widest text-neutral-500 truncate">
+              ● SutraNet ID
+            </span>
+            {viewsCount > 0 && (
+              <span
+                title="Profile views"
+                className="inline-flex items-center gap-1 text-[10px] font-mono text-neutral-500 shrink-0"
+              >
+                <span>•</span>
+                <Eye className="h-3 w-3 text-neutral-400 shrink-0" />
+                <span>{viewsCount}</span>
+              </span>
+            )}
+          </div>
+
           <span className="px-2 py-0.5 bg-white border border-neutral-300 text-[10px] font-mono font-bold text-neutral-900 rounded-xs shrink-0">
             {person.kagaz_id}
           </span>
@@ -131,7 +154,7 @@ export default function TalentCard({ person }: { person: TalentProfile }) {
             </div>
           </div>
 
-          {/* ৩. কাজের বা পড়াশোনার হাইলাইট বক্স */}
+          {/* ৩. কাজের বা পড়াশোনার হাইলাইট বক্স */}
           {(latestExp || latestEdu || validProjects.length > 0) && (
             <div className="p-2 sm:p-2.5 bg-neutral-50 border border-neutral-200/90 rounded-xs space-y-1.5 text-[11px]">
               {latestExp && (
@@ -159,7 +182,7 @@ export default function TalentCard({ person }: { person: TalentProfile }) {
                     {latestEdu.institution && (
                       <span className="text-neutral-600">
                         {" "}
-                        • {latestEdu.institution}
+                        - {latestEdu.institution}
                       </span>
                     )}
                   </p>

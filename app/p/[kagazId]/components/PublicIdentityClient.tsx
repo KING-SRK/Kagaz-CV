@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, Suspense } from "react";
+import { useEffect, useState, useRef, Suspense } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -20,12 +20,19 @@ import PublicCompanyView, {
 import IndividualPrivacyModal from "@/app/dashboard/individual/components/IndividualPrivacyModal";
 import CompanyPrivacyModal from "@/app/dashboard/organization/components/CompanyPrivacyModal";
 
-function PublicIdentityContent() {
+type PublicIdentityClientProps = {
+  kagazId?: string;
+};
+
+function PublicIdentityContent({
+  kagazId: propKagazId,
+}: PublicIdentityClientProps) {
   const params = useParams();
-  const kagazId =
+  const paramKagazId =
     typeof params?.kagazId === "string"
       ? decodeURIComponent(params.kagazId)
       : "";
+  const kagazId = propKagazId || paramKagazId;
 
   const [loading, setLoading] = useState(true);
   const [entityType, setEntityType] = useState<
@@ -42,10 +49,54 @@ function PublicIdentityContent() {
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
 
+  // একই মাউন্ট বা রেন্ডারে ডুপ্লিকেট RPC কল ঠেকানোর রেফ
+  const viewIncrementedForRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!kagazId) return;
 
     let isMounted = true;
+
+    async function incrementViewsOnce(
+      targetId: string,
+      type: "individual" | "organization",
+    ) {
+      if (typeof window === "undefined") return;
+      if (viewIncrementedForRef.current === targetId) return;
+
+      const sessionKey = `sutranet_viewed_${targetId}`;
+      if (sessionStorage.getItem(sessionKey)) {
+        viewIncrementedForRef.current = targetId;
+        return;
+      }
+
+      sessionStorage.setItem(sessionKey, "1");
+      viewIncrementedForRef.current = targetId;
+
+      const { data: updatedCount, error } = await supabase.rpc(
+        "increment_identity_views",
+        { target_kagaz_id: targetId },
+      );
+
+      if (!isMounted || error) return;
+
+      const nextCount = typeof updatedCount === "number" ? updatedCount : null;
+      if (nextCount !== null) {
+        if (type === "individual") {
+          setIndividualData((prev) =>
+            prev
+              ? ({ ...prev, views_count: nextCount } as PublicProfileData)
+              : prev,
+          );
+        } else {
+          setCompanyData((prev) =>
+            prev
+              ? ({ ...prev, views_count: nextCount } as PublicCompanyData)
+              : prev,
+          );
+        }
+      }
+    }
 
     async function loadPublicEntity() {
       const activeId =
@@ -72,6 +123,7 @@ function PublicIdentityContent() {
           ),
         );
         setLoading(false);
+        void incrementViewsOnce(indData.kagaz_id || kagazId, "individual");
         return;
       }
 
@@ -104,6 +156,7 @@ function PublicIdentityContent() {
           ),
         );
         setLoading(false);
+        void incrementViewsOnce(compData.kagaz_id || kagazId, "organization");
         return;
       }
 
@@ -233,7 +286,9 @@ function PublicIdentityContent() {
   );
 }
 
-export default function PublicIdentityClient() {
+export default function PublicIdentityClient({
+  kagazId,
+}: PublicIdentityClientProps) {
   return (
     <Suspense
       fallback={
@@ -245,7 +300,7 @@ export default function PublicIdentityClient() {
         </div>
       }
     >
-      <PublicIdentityContent />
+      <PublicIdentityContent kagazId={kagazId} />
     </Suspense>
   );
 }

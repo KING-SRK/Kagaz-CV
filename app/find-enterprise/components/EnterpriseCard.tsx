@@ -10,6 +10,7 @@ import {
   Briefcase,
   Users,
   Calendar,
+  Eye,
 } from "lucide-react";
 import {
   DEFAULT_ORG_VISIBILITY,
@@ -56,14 +57,36 @@ export default function EnterpriseCard({ org }: { org: EnterpriseProfile }) {
         ).length
       : 0;
 
+  // অর্গানাইজেশন ভিউ কাউন্ট নিরাপদে পড়া
+  const rawViews =
+    (org as EnterpriseProfile & { views_count?: number; views?: number })
+      .views_count ??
+    (org as EnterpriseProfile & { views_count?: number; views?: number })
+      .views ??
+    0;
+  const viewsCount = Number(rawViews) || 0;
+
   return (
     <div className="bg-white border border-neutral-300 hover:border-neutral-950 rounded-sm overflow-hidden flex flex-col justify-between shadow-xs hover:shadow-lg transition-all duration-300 group min-w-0">
       <div>
-        {/* ১. ক্লিন টপ ORG ID স্ট্রিপ */}
+        {/* ১. ক্লিন টপ ORG ID স্ট্রিপ + ভিউ কাউন্টার */}
         <div className="px-3.5 sm:px-4 py-2 bg-neutral-50 border-b border-neutral-200/80 flex items-center justify-between gap-2">
-          <span className="text-[9.5px] font-mono uppercase tracking-widest text-neutral-500 truncate">
-            ● Enterprise ID
-          </span>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[9.5px] font-mono uppercase tracking-widest text-neutral-500 truncate">
+              ● Enterprise ID
+            </span>
+            {viewsCount > 0 && (
+              <span
+                title="Organization views"
+                className="inline-flex items-center gap-1 text-[10px] font-mono text-neutral-500 shrink-0"
+              >
+                <span>•</span>
+                <Eye className="h-3 w-3 text-neutral-400 shrink-0" />
+                <span>{viewsCount}</span>
+              </span>
+            )}
+          </div>
+
           <span className="px-2 py-0.5 bg-white border border-neutral-300 text-[10px] font-mono font-bold text-neutral-900 rounded-xs shrink-0">
             {org.kagaz_id}
           </span>

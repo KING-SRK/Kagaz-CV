@@ -13,6 +13,7 @@ export interface TalentProfile {
   state?: string;
   country?: string;
   is_verified?: boolean;
+  views_count?: number;
   skills?: string[];
   experience?: {
     company?: string;

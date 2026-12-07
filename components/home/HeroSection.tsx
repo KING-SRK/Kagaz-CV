@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
-import { QrCode, ArrowUpRight, User } from "lucide-react";
+import { QrCode, ArrowUpRight, Users } from "lucide-react";
 import Image from "next/image";
 import { supabase } from "@/lib/supabaseClient";
 import { getActiveSession } from "@/app/auth/_utils/session";
@@ -78,7 +78,7 @@ export default function HeroSection() {
               so anyone can verify your profile in one scan.
             </motion.p>
 
-            {/* বাটন দুটো মোবাইলে সেন্টার, ডেস্কটপে লেফট-অ্যালাইনড */}
+            {/* মূল ২টি বাটন: মোবাইলে সেন্টার, ডেস্কটপে লেফট-অ্যালাইনড */}
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -87,23 +87,49 @@ export default function HeroSection() {
                 delay: 0.3,
                 ease: [0.16, 1, 0.3, 1],
               }}
-              className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 sm:gap-4 pt-1"
+              className="space-y-2.5 pt-1"
             >
-              <Link
-                href="/create-cv"
-                className="group inline-flex items-center justify-center gap-1.5 sm:gap-2 bg-neutral-950 text-white px-4 sm:px-7 py-2.5 sm:py-3.5 text-[11px] sm:text-xs font-mono uppercase tracking-wider rounded-xs hover:bg-neutral-800 active:bg-neutral-900 transition-all shadow-sm whitespace-nowrap"
-              >
-                <span>Create Free CV</span>
-                <ArrowUpRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-emerald-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0" />
-              </Link>
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 sm:gap-4">
+                <Link
+                  href="/create-cv"
+                  className="group inline-flex items-center justify-center gap-1.5 sm:gap-2 bg-neutral-950 text-white px-4 sm:px-7 py-2.5 sm:py-3.5 text-[11px] sm:text-xs font-mono uppercase tracking-wider rounded-xs hover:bg-neutral-800 active:bg-neutral-900 transition-all shadow-sm whitespace-nowrap"
+                >
+                  <span>Create Free CV</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-emerald-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0" />
+                </Link>
 
-              <Link
-                href={isLoggedIn ? "/dashboard" : "/auth"}
-                className="inline-flex items-center justify-center gap-1.5 sm:gap-2 bg-white border border-neutral-300 text-neutral-900 px-4 sm:px-6 py-2.5 sm:py-3.5 text-[11px] sm:text-xs font-mono uppercase tracking-wider rounded-xs hover:border-neutral-950 hover:bg-neutral-50 active:bg-neutral-100 transition-colors whitespace-nowrap"
-              >
-                <User className="h-3.5 w-3.5 text-neutral-600 shrink-0" />
-                <span>{isLoggedIn ? "My Account" : "Create Account"}</span>
-              </Link>
+                <Link
+                  href="/find-talent"
+                  className="inline-flex items-center justify-center gap-1.5 sm:gap-2 bg-white border border-neutral-300 text-neutral-900 px-4 sm:px-6 py-2.5 sm:py-3.5 text-[11px] sm:text-xs font-mono uppercase tracking-wider rounded-xs hover:border-neutral-950 hover:bg-neutral-50 active:bg-neutral-100 transition-colors whitespace-nowrap"
+                >
+                  <Users className="h-3.5 w-3.5 text-neutral-600 shrink-0" />
+                  <span>Explore Talent</span>
+                </Link>
+              </div>
+
+              <p className="text-[11px] font-mono text-neutral-500 text-center sm:text-left">
+                {isLoggedIn ? (
+                  <>
+                    Active session detected —{" "}
+                    <Link
+                      href="/dashboard"
+                      className="text-neutral-950 underline underline-offset-2 font-medium hover:text-neutral-700"
+                    >
+                      Open My Account →
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    Want a permanent SutraNet ID?{" "}
+                    <Link
+                      href="/auth"
+                      className="text-neutral-950 underline underline-offset-2 font-medium hover:text-neutral-700"
+                    >
+                      Create Account →
+                    </Link>
+                  </>
+                )}
+              </p>
             </motion.div>
 
             {/* ৩টি পরিষ্কার কি-ফিচার (বামপাশেই থাকবে) */}
