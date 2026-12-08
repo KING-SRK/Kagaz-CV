@@ -144,7 +144,6 @@ export default function AuthCallbackPage() {
       const indProfile = indList?.[0] || null;
       const orgProfile = orgList?.[0] || null;
 
-      // Google-এ ইমেইল ভেরিফাই হয়ে লগইন করলে অ্যাকাউন্ট অটো-ভেরিফাইড হয়ে যাবে
       if (indProfile && !indProfile.is_verified) {
         await supabase
           .from("profiles")
@@ -218,7 +217,6 @@ export default function AuthCallbackPage() {
         return;
       }
 
-      // ২৪ ঘণ্টার সেশন তৈরি ও Trusted Device হিসেবে মার্ক করা
       createUserSession(activeAccount.id, activeAccount.kagaz_id, selectedRole);
       markDeviceTrustedForAccount(activeAccount.id);
 
@@ -246,6 +244,7 @@ export default function AuthCallbackPage() {
   const handleFinalizeAccount = async () => {
     if (!googleUser) return;
 
+    const cleanEmail = googleUser.email.trim().toLowerCase();
     const rawPin = pin.join("");
     const confirmRawPin = confirmPin.join("");
 
@@ -290,10 +289,11 @@ export default function AuthCallbackPage() {
       const { data: alreadyExists } = await supabase
         .from(tableName)
         .select("id, kagaz_id, pin_hash, is_verified")
-        .ilike("email", googleUser.email)
+        .ilike("email", cleanEmail)
         .limit(1);
 
       if (alreadyExists && alreadyExists.length > 0) {
+        setSaving(false);
         proceedToAccount(alreadyExists[0], selectedRole);
         return;
       }
@@ -307,7 +307,7 @@ export default function AuthCallbackPage() {
             {
               kagaz_id: newId,
               company_name: googleUser.name,
-              email: googleUser.email,
+              email: cleanEmail,
               logo_url: googleUser.avatar,
               role: "organization",
               pin_hash: pinHash,
@@ -320,7 +320,7 @@ export default function AuthCallbackPage() {
         if (orgError || !data) {
           setError(
             orgError?.message.includes("unique")
-              ? "An organization account with this email already exists."
+              ? "An organization profile already exists with this email. Please unlock with your PIN."
               : orgError?.message || "Failed to create company profile.",
           );
           setSaving(false);
@@ -336,7 +336,7 @@ export default function AuthCallbackPage() {
             {
               kagaz_id: newId,
               full_name: googleUser.name,
-              email: googleUser.email,
+              email: cleanEmail,
               avatar_url: googleUser.avatar,
               role: "individual",
               pin_hash: pinHash,
@@ -349,7 +349,7 @@ export default function AuthCallbackPage() {
         if (indError || !data) {
           setError(
             indError?.message.includes("unique")
-              ? "An individual account with this email already exists."
+              ? "An individual profile already exists with this email. Please unlock with your PIN."
               : indError?.message || "Failed to create individual profile.",
           );
           setSaving(false);
