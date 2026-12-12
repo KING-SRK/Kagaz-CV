@@ -1,96 +1,127 @@
-// app/terms/page.tsx
+import type { Metadata } from "next";
 import Link from "next/link";
-import { FileCheck2, ArrowLeft } from "lucide-react";
+import { FileText, ArrowLeft, Mail, MapPin } from "lucide-react";
 
-export default function TermsPage() {
+export const metadata: Metadata = {
+  title: "Terms & Conditions | SutraNet",
+  description:
+    "Read the Terms & Conditions governing user profiles, CV generation, SutraNet IDs, and directory listings on SutraNet.",
+};
+
+export default function TermsAndConditionsPage() {
   return (
-    <main className="min-h-screen bg-[#FDFCFB] text-neutral-900 px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
-      <div className="mx-auto max-w-3xl space-y-8">
+    <main className="min-h-screen bg-white text-neutral-800 pt-24 sm:pt-28 pb-20 px-4 sm:px-6 lg:px-8 font-sans selection:bg-neutral-900 selection:text-white">
+      <div className="mx-auto max-w-7xl">
+        {/* Back Link */}
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-neutral-500 hover:text-neutral-950 transition-colors"
+          className="inline-flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-neutral-600 hover:text-neutral-950 transition-colors mb-8"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft className="w-4 h-4" />
           <span>Back to Home</span>
         </Link>
 
-        <header className="border-b border-neutral-200 pb-6 space-y-2">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-neutral-100 border border-neutral-200 rounded-xs text-[10.5px] font-mono text-neutral-700">
-            <FileCheck2 className="h-3.5 w-3.5 text-neutral-900" />
-            <span>Effective: November 2026</span>
+        {/* Header Card */}
+        <div className="rounded-2xl border border-neutral-200 bg-neutral-50/80 p-6 sm:p-10 lg:p-12 mb-8">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xs border border-neutral-200 bg-white text-neutral-800 text-xs font-mono uppercase tracking-wider mb-4">
+            <FileText className="w-4 h-4 text-neutral-800" />
+            <span>Platform Usage Terms</span>
           </div>
-          <h1 className="text-3xl sm:text-4xl font-serif font-light tracking-tight text-neutral-950">
-            Terms &amp; Conditions
+
+          <h1 className="text-3xl sm:text-4xl md:text-5xl font-light tracking-tight text-neutral-950">
+            Terms &amp;{" "}
+            <span className="font-serif italic font-normal">Conditions</span>
           </h1>
-          <p className="text-xs sm:text-sm text-neutral-600 font-light">
-            Rules and guidelines for using SutraNet IDs, CV Builder, ID Cards,
-            and Talent/Enterprise Directories.
+          <p className="mt-3 text-xs sm:text-sm font-mono text-neutral-500">
+            Last Updated: December 2026 • SutraNet
           </p>
-        </header>
+          <p className="mt-4 text-sm sm:text-base text-neutral-600 leading-relaxed max-w-5xl">
+            By accessing <strong className="text-neutral-950">SutraNet</strong>,
+            generating a resume, or registering an Individual or Organization
+            identity profile, you agree to abide by these Terms &amp;
+            Conditions.
+          </p>
+        </div>
 
-        <div className="space-y-6 text-xs sm:text-sm text-neutral-700 leading-relaxed">
-          <section className="space-y-2">
-            <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-neutral-950">
-              1. Acceptance of Terms
+        {/* Terms Sections */}
+        <div className="space-y-8 rounded-2xl border border-neutral-200 bg-white p-6 sm:p-10 lg:p-12 text-sm sm:text-base leading-relaxed">
+          <section className="space-y-3">
+            <h2 className="text-lg sm:text-xl font-semibold text-neutral-950">
+              1. Authenticity of User &amp; Organization Profiles
             </h2>
-            <p>
-              By accessing or using SutraNet, you agree to follow these Terms
-              &amp; Conditions. You are responsible for keeping your SutraNet ID
-              and account PIN confidential.
+            <p className="text-neutral-600">
+              You agree to provide accurate, truthful, and up-to-date
+              information on your SutraNet profile, resume, and organization
+              page. Impersonating another person, creating fake business
+              listings, or uploading misleading credentials is strictly
+              prohibited and may result in immediate account suspension.
             </p>
           </section>
 
-          <section className="space-y-2">
-            <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-neutral-950">
-              2. Authentic Information &amp; Verification
+          <section className="space-y-3 pt-6 border-t border-neutral-200">
+            <h2 className="text-lg sm:text-xl font-semibold text-neutral-950">
+              2. Account Security (OTP &amp; Security PIN)
             </h2>
-            <p>
-              All personal profiles, enterprise listings, and vault documents
-              must represent real, accurate information. Impersonation, fake
-              credentials, or misleading company profiles may result in
-              suspension or removal without notice.
+            <p className="text-neutral-600">
+              You are responsible for safeguarding your registered email, OTP
+              codes, and SutraNet security PIN. Any edits or publications made
+              using your authenticated session are your responsibility.
             </p>
           </section>
 
-          <section className="space-y-2">
-            <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-neutral-950">
-              3. Public QR Cards &amp; Shared Links
+          <section className="space-y-3 pt-6 border-t border-neutral-200">
+            <h2 className="text-lg sm:text-xl font-semibold text-neutral-950">
+              3. Nature of SutraNet ID &amp; Smart Cards
             </h2>
-            <p>
-              When you share your printed ID card, PDF resume, or public{" "}
-              <code>/p/[id]</code> link, anyone scanning the QR code will see
-              the fields you have marked as public in your settings.
+            <p className="text-neutral-600">
+              SutraNet IDs and QR Smart Cards serve as a digital professional
+              and business networking bridge. SutraNet is not a government
+              identity issuer, and a SutraNet profile does not replace official
+              statutory identification documents.
             </p>
           </section>
 
-          <section className="space-y-2">
-            <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-neutral-950">
-              4. Jobs &amp; Directory Conduct
+          <section className="space-y-3 pt-6 border-t border-neutral-200">
+            <h2 className="text-lg sm:text-xl font-semibold text-neutral-950">
+              4. Community &amp; Directory Conduct
             </h2>
-            <p>
-              Enterprises may only post genuine openings and must use applicant
-              snapshots solely for recruitment. Misuse of directory contacts for
-              spam or unauthorized data scraping is strictly prohibited.
+            <p className="text-neutral-600">
+              Users participating in the SutraNet Community or contacting
+              profiles through Talent and Enterprise directories must maintain
+              professional conduct. Spamming, scraping user contact details, or
+              harassment is strictly prohibited.
             </p>
           </section>
 
-          <section className="space-y-2">
-            <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-neutral-950">
-              5. Limitation of Liability
+          <section className="space-y-3 pt-6 border-t border-neutral-200">
+            <h2 className="text-lg sm:text-xl font-semibold text-neutral-950">
+              5. Governing Law &amp; Contact
             </h2>
-            <p>
-              SutraNet provides digital identity and discovery tools.{" "}
-              <a
-                href="https://grow-tech.vercel.app"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-neutral-950 font-medium underline"
-              >
-                Grow Tech Digital Solutions
-              </a>{" "}
-              is not a party to employment contracts, freelance agreements, or
-              offline transactions between users and enterprises.
+            <p className="text-neutral-600">
+              These terms are governed by the laws of India, with jurisdiction
+              in Kolkata / North 24 Parganas, West Bengal.
             </p>
+            <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-5 space-y-2 text-xs sm:text-sm">
+              <p className="font-bold text-neutral-950">
+                SutraNet — Grow Tech Digital Solutions
+              </p>
+              <p className="flex items-start gap-2 text-neutral-600">
+                <MapPin className="w-4 h-4 text-neutral-800 shrink-0 mt-0.5" />
+                <span>
+                  Netaji Nagar, Katakhal, Madhyamgram, Kolkata - 700132, West
+                  Bengal, India
+                </span>
+              </p>
+              <p className="flex items-center gap-2 text-neutral-600">
+                <Mail className="w-4 h-4 text-neutral-800 shrink-0" />
+                <a
+                  href="mailto:support@thegrowtech.in"
+                  className="text-neutral-950 font-medium hover:underline"
+                >
+                  support@thegrowtech.in
+                </a>
+              </p>
+            </div>
           </section>
         </div>
       </div>

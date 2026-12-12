@@ -1,117 +1,151 @@
-// app/privacy-policy/page.tsx
+import type { Metadata } from "next";
 import Link from "next/link";
-import { ShieldCheck, ArrowLeft } from "lucide-react";
+import { ShieldCheck, ArrowLeft, Mail, MapPin } from "lucide-react";
+
+export const metadata: Metadata = {
+  title: "Privacy Policy | SutraNet",
+  description:
+    "Learn how SutraNet protects your digital identity, CV data, OTP/PIN credentials, and profile visibility preferences.",
+};
 
 export default function PrivacyPolicyPage() {
   return (
-    <main className="min-h-screen bg-[#FDFCFB] text-neutral-900 px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
-      <div className="mx-auto max-w-3xl space-y-8">
+    <main className="min-h-screen bg-white text-neutral-800 pt-24 sm:pt-28 pb-20 px-4 sm:px-6 lg:px-8 font-sans selection:bg-neutral-900 selection:text-white">
+      <div className="mx-auto max-w-7xl">
+        {/* Back Link */}
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-neutral-500 hover:text-neutral-950 transition-colors"
+          className="inline-flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-neutral-600 hover:text-neutral-950 transition-colors mb-8"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft className="w-4 h-4" />
           <span>Back to Home</span>
         </Link>
 
-        <header className="border-b border-neutral-200 pb-6 space-y-2">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-neutral-100 border border-neutral-200 rounded-xs text-[10.5px] font-mono text-neutral-700">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-            <span>Last Updated: November 2026</span>
+        {/* Header Card */}
+        <div className="rounded-2xl border border-neutral-200 bg-neutral-50/80 p-6 sm:p-10 lg:p-12 mb-8">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xs border border-neutral-200 bg-white text-neutral-800 text-xs font-mono uppercase tracking-wider mb-4">
+            <ShieldCheck className="w-4 h-4 text-emerald-600" />
+            <span>Privacy-First Digital Identity Network</span>
           </div>
-          <h1 className="text-3xl sm:text-4xl font-serif font-light tracking-tight text-neutral-950">
-            Privacy Policy
-          </h1>
-          <p className="text-xs sm:text-sm text-neutral-600 font-light">
-            How SutraNet (built by Grow Tech Digital Solutions) collects,
-            protects, and lets you control your personal and enterprise identity
-            data.
-          </p>
-        </header>
 
-        <div className="space-y-6 text-xs sm:text-sm text-neutral-700 leading-relaxed">
-          <section className="space-y-2">
-            <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-neutral-950">
+          <h1 className="text-3xl sm:text-4xl md:text-5xl font-light tracking-tight text-neutral-950">
+            Privacy{" "}
+            <span className="font-serif italic font-normal">Policy</span>
+          </h1>
+          <p className="mt-3 text-xs sm:text-sm font-mono text-neutral-500">
+            Effective Date: December 2026 • SutraNet (Built by Grow Tech Digital
+            Solutions)
+          </p>
+          <p className="mt-4 text-sm sm:text-base text-neutral-600 leading-relaxed max-w-5xl">
+            At <strong className="text-neutral-950">SutraNet</strong>, we are
+            committed to giving individuals and organizations full control over
+            their professional identity, resumes, and public profile visibility
+            in accordance with the Digital Personal Data Protection Act, 2023
+            (India).
+          </p>
+        </div>
+
+        {/* Policy Sections */}
+        <div className="space-y-8 rounded-2xl border border-neutral-200 bg-white p-6 sm:p-10 lg:p-12 text-sm sm:text-base leading-relaxed">
+          <section className="space-y-3">
+            <h2 className="text-lg sm:text-xl font-semibold text-neutral-950">
               1. Information We Collect
             </h2>
-            <ul className="list-disc pl-5 space-y-1.5">
+            <ul className="list-disc pl-5 space-y-2 text-neutral-600">
               <li>
-                <strong>Personal Identity Profiles:</strong> Name, title, email,
-                phone number, profile photo, city/address, education, work
-                experience, skills, projects, and optional personal fields.
+                <strong className="text-neutral-950">
+                  Authentication &amp; Security Data:
+                </strong>{" "}
+                Email address, Google OAuth basic profile, one-time passwords
+                (OTP) for verification, and encrypted security PINs used to
+                protect your account.
               </li>
               <li>
-                <strong>Private Document Vault:</strong> Document types and
-                numbers submitted for identity verification are stored strictly
-                for verification purposes and are never shown publicly.
+                <strong className="text-neutral-950">
+                  Individual &amp; CV Builder Data:
+                </strong>{" "}
+                Name, profile photo, contact details, education, work
+                experience, skills, and portfolio links entered into your
+                SutraNet profile or Free CV Builder.
               </li>
               <li>
-                <strong>Enterprise Profiles:</strong> Company name, logo,
-                industry, branches, offerings, team details, and optional
-                business registration details.
+                <strong className="text-neutral-950">
+                  Organization &amp; Enterprise Data:
+                </strong>{" "}
+                Company name, logo, industry category, contact information, and
+                public business details listed on Enterprise Hubs.
               </li>
               <li>
-                <strong>Job Applications:</strong> When you apply to a job on
-                SutraNet, your permitted profile snapshot and cover note are
-                shared with that hiring enterprise.
+                <strong className="text-neutral-950">
+                  Usage &amp; Analytics Data:
+                </strong>{" "}
+                Basic device, browser, and page-view analytics to keep the
+                network fast and reliable.
               </li>
             </ul>
           </section>
 
-          <section className="space-y-2">
-            <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-neutral-950">
-              2. Granular Visibility &amp; User Control
+          <section className="space-y-3 pt-6 border-t border-neutral-200">
+            <h2 className="text-lg sm:text-xl font-semibold text-neutral-950">
+              2. Public Directories &amp; Profile Visibility Controls
             </h2>
-            <p>
-              You stay in full control of what appears on your public SutraNet
-              record (<code>/p/[id]</code>) and directory listings. Through your
-              dashboard visibility switches, you can hide or show specific
-              sections such as phone number, email, address, date of birth,
-              family details, or company legal information at any time.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-neutral-950">
-              3. Free CV Builder Usage
-            </h2>
-            <p>
-              You can create and download PDF resumes without signing in. Full
-              guest resumes are never published publicly. When you download a
-              PDF in guest mode, basic non-sensitive details (such as name,
-              title, city, and selected layout) may be logged privately for
-              internal usage statistics and platform improvement.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-neutral-950">
-              4. Data Security &amp; Retention
-            </h2>
-            <p>
-              Security PINs are stored in hashed form, and platform data is
-              hosted on secured cloud infrastructure (Supabase). We do not sell
-              your personal or business data to third-party advertisers.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-neutral-950">
-              5. Contact &amp; Data Removal
-            </h2>
-            <p>
-              You can update your details anytime from your dashboard. For
-              account deletion or privacy support, contact{" "}
-              <a
-                href="https://grow-tech.vercel.app"
-                target="_blank"
-                rel="noopener noreferrer"
+            <p className="text-neutral-600">
+              Your unique SutraNet ID, QR Smart Card, and public profile page
+              are designed to help recruiters, clients, or partners verify your
+              identity easily. You retain complete control over what appears in
+              the <strong className="text-neutral-950">Find Talent</strong> and{" "}
+              <strong className="text-neutral-950">Find Enterprise</strong>{" "}
+              directories and can update or hide your profile details anytime
+              from your{" "}
+              <Link
+                href="/dashboard"
                 className="text-neutral-950 font-medium underline"
               >
-                Grow Tech Digital Solutions
-              </a>{" "}
-              (Kolkata, India).
+                Dashboard
+              </Link>
+              .
             </p>
+          </section>
+
+          <section className="space-y-3 pt-6 border-t border-neutral-200">
+            <h2 className="text-lg sm:text-xl font-semibold text-neutral-950">
+              3. Data Storage &amp; Trusted Infrastructure
+            </h2>
+            <p className="text-neutral-600">
+              We never sell, rent, or monetize your personal resume or identity
+              information. Your data is stored securely using{" "}
+              <strong className="text-neutral-950">Supabase</strong> (database
+              and authentication) and hosted on{" "}
+              <strong className="text-neutral-950">Vercel</strong> with
+              encrypted HTTPS connections.
+            </p>
+          </section>
+
+          <section className="space-y-3 pt-6 border-t border-neutral-200">
+            <h2 className="text-lg sm:text-xl font-semibold text-neutral-950">
+              4. Contact &amp; Data Deletion Requests
+            </h2>
+            <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-5 space-y-2 text-xs sm:text-sm">
+              <p className="font-bold text-neutral-950">
+                SutraNet — A Product by Grow Tech Digital Solutions
+              </p>
+              <p className="flex items-start gap-2 text-neutral-600">
+                <MapPin className="w-4 h-4 text-neutral-800 shrink-0 mt-0.5" />
+                <span>
+                  Netaji Nagar, Katakhal, Madhyamgram, Kolkata - 700132, West
+                  Bengal, India
+                </span>
+              </p>
+              <p className="flex items-center gap-2 text-neutral-600">
+                <Mail className="w-4 h-4 text-neutral-800 shrink-0" />
+                <a
+                  href="mailto:support@thegrowtech.in"
+                  className="text-neutral-950 font-medium hover:underline"
+                >
+                  support@thegrowtech.in
+                </a>
+              </p>
+            </div>
           </section>
         </div>
       </div>
