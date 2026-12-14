@@ -1,7 +1,7 @@
 // app/dashboard/individual/ProfileDetailsSection.tsx
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useMemo } from "react";
 import {
   User,
   MapPin,
@@ -19,6 +19,7 @@ import {
   FolderGit2,
   Award,
   Target,
+  Lock,
 } from "lucide-react";
 
 import FamilyTab from "./tabs/FamilyTab";
@@ -58,14 +59,92 @@ export interface ExtendedIndividualProfile extends FullIndividualProfile {
   references_list?: ReferenceItem[];
 }
 
+function normalizeValue(val: unknown): unknown {
+  if (val === undefined || val === null) return "";
+  if (Array.isArray(val)) {
+    return val.map(normalizeValue);
+  }
+  if (typeof val === "object") {
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(val as Record<string, unknown>).sort()) {
+      sorted[key] = normalizeValue((val as Record<string, unknown>)[key]);
+    }
+    return sorted;
+  }
+  return val;
+}
+
+function isFieldChanged(a: unknown, b: unknown): boolean {
+  return (
+    JSON.stringify(normalizeValue(a)) !== JSON.stringify(normalizeValue(b))
+  );
+}
+
+function isTabDirty(
+  tabId: string,
+  draft: ExtendedIndividualProfile,
+  profile: ExtendedIndividualProfile,
+): boolean {
+  switch (tabId) {
+    case "about":
+      return (
+        isFieldChanged(draft.avatar_url, profile.avatar_url) ||
+        isFieldChanged(draft.full_name, profile.full_name) ||
+        isFieldChanged(draft.title, profile.title) ||
+        isFieldChanged(draft.phone, profile.phone) ||
+        isFieldChanged(draft.dob, profile.dob) ||
+        isFieldChanged(draft.gender, profile.gender) ||
+        isFieldChanged(draft.blood_group, profile.blood_group) ||
+        isFieldChanged(draft.nationality, profile.nationality) ||
+        isFieldChanged(draft.languages, profile.languages) ||
+        isFieldChanged(draft.bio, profile.bio) ||
+        isFieldChanged(draft.social_links, profile.social_links)
+      );
+    case "family":
+      return isFieldChanged(draft.profile_family, profile.profile_family);
+    case "location":
+      return isFieldChanged(draft.profile_locations, profile.profile_locations);
+    case "education":
+      return isFieldChanged(draft.profile_education, profile.profile_education);
+    case "credentials":
+      return (
+        isFieldChanged(draft.certifications, profile.certifications) ||
+        isFieldChanged(draft.achievements, profile.achievements) ||
+        isFieldChanged(draft.references_list, profile.references_list)
+      );
+    case "skills":
+      return (
+        isFieldChanged(draft.skills, profile.skills) ||
+        isFieldChanged(draft.interests, profile.interests) ||
+        isFieldChanged(draft.sector, profile.sector) ||
+        isFieldChanged(draft.title, profile.title)
+      );
+    case "projects":
+      return isFieldChanged(draft.projects, profile.projects);
+    case "experience":
+      return isFieldChanged(draft.experience, profile.experience);
+    case "preferences":
+      return isFieldChanged(
+        draft.career_preferences,
+        profile.career_preferences,
+      );
+    case "vault":
+      return isFieldChanged(draft.profile_vault, profile.profile_vault);
+    default:
+      return false;
+  }
+}
+
 export default function ProfileDetailsSection() {
   const [activeTab, setActiveTab] = useState<string>("about");
   const [isEditing, setIsEditing] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [userId, setUserId] = useState<string>("");
+  const [lockWarning, setLockWarning] = useState<string | null>(null);
 
   const contentAreaRef = useRef<HTMLDivElement>(null);
+  const warningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [profile, setProfile] = useState<ExtendedIndividualProfile>({
     id: "",
@@ -101,6 +180,106 @@ export default function ProfileDetailsSection() {
 
   const [draft, setDraft] = useState<ExtendedIndividualProfile>(profile);
 
+  const sections = useMemo(
+    () => [
+      {
+        id: "about",
+        shortTitle: "Personal",
+        title: "Personal Details",
+        desc: "Summary, birth details, languages & social links.",
+        icon: User,
+      },
+      {
+        id: "family",
+        shortTitle: "Family",
+        title: "Family Details",
+        desc: "Parents, siblings & emergency contact info.",
+        icon: Users,
+      },
+      {
+        id: "location",
+        shortTitle: "Address",
+        title: "Address & Map",
+        desc: "Residential address & Google Maps GPS location.",
+        icon: MapPin,
+      },
+      {
+        id: "education",
+        shortTitle: "Education",
+        title: "Education",
+        desc: "Degrees, institutions, session years & status.",
+        icon: GraduationCap,
+      },
+      {
+        id: "credentials",
+        shortTitle: "Honors",
+        title: "Honors & References",
+        desc: "Certifications, achievements & professional refs.",
+        icon: Award,
+      },
+      {
+        id: "skills",
+        shortTitle: "Skills",
+        title: "Skills & Interests",
+        desc: "Work sector, core skills & personal hobbies.",
+        icon: Briefcase,
+      },
+      {
+        id: "projects",
+        shortTitle: "Projects",
+        title: "Projects & Portfolio",
+        desc: "Showcase live projects, tech stack & images.",
+        icon: FolderGit2,
+      },
+      {
+        id: "experience",
+        shortTitle: "Work",
+        title: "Work History",
+        desc: "Employment history, companies & responsibilities.",
+        icon: Building2,
+      },
+      {
+        id: "preferences",
+        shortTitle: "Careers",
+        title: "Career Preferences",
+        desc: "Open to work, freelance availability, preferred role & location.",
+        icon: Target,
+      },
+      {
+        id: "vault",
+        shortTitle: "Govt IDs",
+        title: "Government Authorized Documents",
+        desc: "Official IDs & important personal documents.",
+        icon: ShieldCheck,
+      },
+    ],
+    [],
+  );
+
+  const hasUnsavedChanges = useMemo(() => {
+    if (!isEditing) return false;
+    return sections.some((sec) => isTabDirty(sec.id, draft, profile));
+  }, [isEditing, draft, profile, sections]);
+
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (hasUnsavedChanges) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  useEffect(() => {
+    return () => {
+      if (warningTimerRef.current) {
+        clearTimeout(warningTimerRef.current);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     async function loadData() {
       const activeId = localStorage.getItem("kagaz_active_id");
@@ -121,83 +300,29 @@ export default function ProfileDetailsSection() {
     loadData();
   }, []);
 
-  const sections = [
-    {
-      id: "about",
-      shortTitle: "Personal",
-      title: "Personal Details",
-      desc: "Summary, birth details, languages & social links.",
-      icon: User,
-    },
-    {
-      id: "family",
-      shortTitle: "Family",
-      title: "Family Details",
-      desc: "Parents, siblings & emergency contact info.",
-      icon: Users,
-    },
-    {
-      id: "location",
-      shortTitle: "Address",
-      title: "Address & Map",
-      desc: "Residential address & Google Maps GPS location.",
-      icon: MapPin,
-    },
-    {
-      id: "education",
-      shortTitle: "Education",
-      title: "Education",
-      desc: "Degrees, institutions, session years & status.",
-      icon: GraduationCap,
-    },
-    {
-      id: "credentials",
-      shortTitle: "Honors",
-      title: "Honors & References",
-      desc: "Certifications, achievements & professional refs.",
-      icon: Award,
-    },
-    {
-      id: "skills",
-      shortTitle: "Skills",
-      title: "Skills & Interests",
-      desc: "Work sector, core skills & personal hobbies.",
-      icon: Briefcase,
-    },
-    {
-      id: "projects",
-      shortTitle: "Projects",
-      title: "Projects & Portfolio",
-      desc: "Showcase live projects, tech stack & images.",
-      icon: FolderGit2,
-    },
-    {
-      id: "experience",
-      shortTitle: "Work",
-      title: "Work History",
-      desc: "Employment history, companies & responsibilities.",
-      icon: Building2,
-    },
-    {
-      id: "preferences",
-      shortTitle: "Careers",
-      title: "Career Preferences",
-      desc: "Open to work, freelance availability, preferred role & location.",
-      icon: Target,
-    },
-    {
-      id: "vault",
-      shortTitle: "Govt IDs",
-      title: "Government Authorized Documents",
-      desc: "Official IDs & important personal documents.",
-      icon: ShieldCheck,
-    },
-  ];
+  const activeSection = sections.find((s) => s.id === activeTab);
 
+  // 🔒 কোনো পরিবর্তন থাকলে Save/Cancel না করা পর্যন্ত আটকাবে, আর কিছু না বদলালে পরের ট্যাবে View মোডে যাবে
   const handleTabChange = (newTabId: string) => {
-    setActiveTab(newTabId);
+    if (newTabId === activeTab) return;
+
+    if (hasUnsavedChanges) {
+      setLockWarning(
+        `Please Save or Cancel your changes in "${activeSection?.title || "current tab"}" before switching tabs.`,
+      );
+      if (warningTimerRef.current) {
+        clearTimeout(warningTimerRef.current);
+      }
+      warningTimerRef.current = setTimeout(() => {
+        setLockWarning(null);
+      }, 4000);
+      return;
+    }
+
     setDraft(profile);
-    setIsEditing(false);
+    setIsEditing(false); // ✅ পরের ট্যাবে গেলে সবসময় View মোডে খুলবে
+    setActiveTab(newTabId);
+    setLockWarning(null);
 
     if (
       typeof window !== "undefined" &&
@@ -216,11 +341,13 @@ export default function ProfileDetailsSection() {
   const handleStartEdit = () => {
     setDraft(profile);
     setIsEditing(true);
+    setLockWarning(null);
   };
 
   const handleCancel = () => {
     setDraft(profile);
     setIsEditing(false);
+    setLockWarning(null);
   };
 
   const handleSave = async () => {
@@ -271,6 +398,7 @@ export default function ProfileDetailsSection() {
 
       setProfile({ ...draft });
       setIsEditing(false);
+      setLockWarning(null);
 
       window.dispatchEvent(
         new CustomEvent("profile-updated", { detail: draft }),
@@ -292,8 +420,6 @@ export default function ProfileDetailsSection() {
       </div>
     );
   }
-
-  const activeSection = sections.find((s) => s.id === activeTab);
 
   const renderActionButtons = (isMobile = false) => {
     if (!isEditing) {
@@ -352,7 +478,7 @@ export default function ProfileDetailsSection() {
             <Sparkles className="h-3 w-3 shrink-0" /> Profile Details
           </span>
           <h2 className="text-lg sm:text-xl font-serif text-neutral-950 mt-0.5 sm:mt-1 truncate">
-            Personal, Career & Portfolio Information
+            Personal, Career &amp; Portfolio Information
           </h2>
         </div>
 
@@ -368,23 +494,33 @@ export default function ProfileDetailsSection() {
           {sections.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
+            const isLocked = hasUnsavedChanges && !isActive;
+
             return (
               <button
                 key={item.id}
                 type="button"
+                aria-disabled={isLocked}
                 onClick={() => handleTabChange(item.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xs text-[11px] font-mono uppercase tracking-wider border transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xs text-[11px] font-mono uppercase tracking-wider border transition-colors whitespace-nowrap ${
                   isActive
-                    ? "bg-neutral-950 text-white border-neutral-950 font-bold shadow-2xs"
-                    : "bg-white text-neutral-600 border-neutral-200/90 hover:border-neutral-400"
+                    ? "bg-neutral-950 text-white border-neutral-950 font-bold shadow-2xs cursor-pointer"
+                    : isLocked
+                      ? "bg-neutral-100/80 text-neutral-400 border-neutral-200/70 opacity-60 cursor-not-allowed"
+                      : "bg-white text-neutral-600 border-neutral-200/90 hover:border-neutral-400 cursor-pointer"
                 }`}
               >
                 <Icon
                   className={`h-3.5 w-3.5 ${
-                    isActive ? "text-emerald-400" : "text-neutral-500"
+                    isActive
+                      ? "text-emerald-400"
+                      : isLocked
+                        ? "text-neutral-400"
+                        : "text-neutral-500"
                   }`}
                 />
                 <span>{item.shortTitle}</span>
+                {isLocked && <Lock className="h-3 w-3 text-neutral-400" />}
               </button>
             );
           })}
@@ -398,15 +534,20 @@ export default function ProfileDetailsSection() {
           {sections.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
+            const isLocked = hasUnsavedChanges && !isActive;
+
             return (
               <button
                 key={item.id}
                 type="button"
+                aria-disabled={isLocked}
                 onClick={() => handleTabChange(item.id)}
-                className={`w-full flex items-start justify-between p-3.5 text-left transition-colors duration-150 rounded-xs cursor-pointer outline-none border ${
+                className={`w-full flex items-start justify-between p-3.5 text-left transition-colors duration-150 rounded-xs outline-none border ${
                   isActive
-                    ? "bg-white text-neutral-950 shadow-xs border-neutral-200/80"
-                    : "bg-transparent border-transparent text-neutral-500 hover:bg-neutral-100/60 hover:text-neutral-900"
+                    ? "bg-white text-neutral-950 shadow-xs border-neutral-200/80 cursor-pointer"
+                    : isLocked
+                      ? "bg-transparent border-transparent text-neutral-400 opacity-55 cursor-not-allowed"
+                      : "bg-transparent border-transparent text-neutral-500 hover:bg-neutral-100/60 hover:text-neutral-900 cursor-pointer"
                 }`}
               >
                 <div className="flex items-start gap-3 min-w-0">
@@ -432,13 +573,17 @@ export default function ProfileDetailsSection() {
                     </p>
                   </div>
                 </div>
-                <ChevronRight
-                  className={`h-4 w-4 shrink-0 mt-1 transition-transform ${
-                    isActive
-                      ? "translate-x-0.5 text-neutral-950"
-                      : "text-neutral-300"
-                  }`}
-                />
+                {isLocked ? (
+                  <Lock className="h-3.5 w-3.5 shrink-0 mt-1 text-neutral-400" />
+                ) : (
+                  <ChevronRight
+                    className={`h-4 w-4 shrink-0 mt-1 transition-transform ${
+                      isActive
+                        ? "translate-x-0.5 text-neutral-950"
+                        : "text-neutral-300"
+                    }`}
+                  />
+                )}
               </button>
             );
           })}
@@ -453,6 +598,24 @@ export default function ProfileDetailsSection() {
           <div className="md:hidden pb-4 mb-4 border-b border-neutral-100">
             {renderActionButtons(true)}
           </div>
+
+          {/* 🔒 পরিবর্তন হয়ে থাকলে অন্য ট্যাবে ক্লিক করলে ওয়ার্নিং মেসেজ */}
+          {lockWarning && hasUnsavedChanges && (
+            <div className="mb-4 px-3.5 py-2.5 bg-amber-50 border border-amber-200 text-amber-900 rounded-xs flex items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <Lock className="h-4 w-4 text-amber-600 shrink-0" />
+                <span>{lockWarning}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLockWarning(null)}
+                className="text-amber-700 hover:text-amber-950 p-1 cursor-pointer shrink-0"
+                aria-label="Dismiss notice"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
 
           <div className="min-h-70 sm:min-h-80 w-full min-w-0">
             {activeTab === "about" && (
