@@ -38,6 +38,7 @@ export default function RegisterForm({
   const [resending, setResending] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [agreedToTerms, setAgreedToTerms] = useState(false);
+  const [termsError, setTermsError] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -74,9 +75,10 @@ export default function RegisterForm({
     }
 
     if (!agreedToTerms) {
-      setError("Please agree to the Terms & Conditions and Privacy Policy.");
+      setTermsError(true);
       return;
     }
+    setTermsError(false);
 
     setChecking(true);
     try {
@@ -361,39 +363,55 @@ export default function RegisterForm({
           </div>
         </div>
 
-        {/* ✅ Terms & Privacy Policy Checkbox */}
-        <label className="flex items-start gap-2.5 pt-1 cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={agreedToTerms}
-            onChange={(e) => {
-              setError("");
-              setAgreedToTerms(e.target.checked);
-            }}
-            className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-neutral-950 rounded-xs border-neutral-300 cursor-pointer"
-          />
-          <span className="text-[11px] leading-relaxed text-neutral-600">
-            I agree to SutraNet&apos;s{" "}
-            <a
-              href="/terms"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-medium text-neutral-950 underline underline-offset-2 hover:text-neutral-700"
-            >
-              Terms &amp; Conditions
-            </a>{" "}
-            and{" "}
-            <a
-              href="/privacy-policy"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-medium text-neutral-950 underline underline-offset-2 hover:text-neutral-700"
-            >
-              Privacy Policy
-            </a>
-            .
-          </span>
-        </label>
+        {/* ✅ Terms & Conditions + Privacy Policy Checkbox */}
+        <div
+          className={`p-3 rounded-xs border transition-colors ${
+            termsError
+              ? "bg-red-50/70 border-red-300"
+              : "bg-neutral-50/70 border-neutral-200"
+          }`}
+        >
+          <label className="flex items-start gap-2.5 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={agreedToTerms}
+              onChange={(e) => {
+                setError("");
+                setAgreedToTerms(e.target.checked);
+                if (e.target.checked) setTermsError(false);
+              }}
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-neutral-950 rounded-xs border-neutral-300 cursor-pointer"
+            />
+            <span className="text-[11px] leading-relaxed text-neutral-600">
+              I agree to SutraNet&apos;s{" "}
+              <a
+                href="/terms"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-neutral-950 underline underline-offset-2 hover:text-neutral-700"
+              >
+                Terms &amp; Conditions
+              </a>{" "}
+              and{" "}
+              <a
+                href="/privacy-policy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-neutral-950 underline underline-offset-2 hover:text-neutral-700"
+              >
+                Privacy Policy
+              </a>
+              . *
+            </span>
+          </label>
+
+          {termsError && (
+            <p className="text-[10.5px] font-mono text-red-600 mt-1.5 pl-6">
+              Please tick the box to accept Terms &amp; Conditions and Privacy
+              Policy before continuing.
+            </p>
+          )}
+        </div>
 
         {error && (
           <p className="text-[11px] font-mono text-red-600 bg-red-50 border border-red-200 px-3 py-2 rounded-xs">
