@@ -37,6 +37,7 @@ export default function RegisterForm({
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [resending, setResending] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -69,6 +70,11 @@ export default function RegisterForm({
 
     if (!cleanEmail) {
       setError("Please enter a valid email address.");
+      return;
+    }
+
+    if (!agreedToTerms) {
+      setError("Please agree to the Terms & Conditions and Privacy Policy.");
       return;
     }
 
@@ -355,6 +361,40 @@ export default function RegisterForm({
           </div>
         </div>
 
+        {/* ✅ Terms & Privacy Policy Checkbox */}
+        <label className="flex items-start gap-2.5 pt-1 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={agreedToTerms}
+            onChange={(e) => {
+              setError("");
+              setAgreedToTerms(e.target.checked);
+            }}
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-neutral-950 rounded-xs border-neutral-300 cursor-pointer"
+          />
+          <span className="text-[11px] leading-relaxed text-neutral-600">
+            I agree to SutraNet&apos;s{" "}
+            <a
+              href="/terms"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-neutral-950 underline underline-offset-2 hover:text-neutral-700"
+            >
+              Terms &amp; Conditions
+            </a>{" "}
+            and{" "}
+            <a
+              href="/privacy-policy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-neutral-950 underline underline-offset-2 hover:text-neutral-700"
+            >
+              Privacy Policy
+            </a>
+            .
+          </span>
+        </label>
+
         {error && (
           <p className="text-[11px] font-mono text-red-600 bg-red-50 border border-red-200 px-3 py-2 rounded-xs">
             {error}
@@ -364,7 +404,7 @@ export default function RegisterForm({
         <button
           type="submit"
           disabled={checking}
-          className="flex w-full items-center justify-center gap-2 bg-neutral-950 py-3 text-xs font-medium uppercase tracking-wider text-white hover:bg-neutral-800 disabled:opacity-60 transition-colors cursor-pointer rounded-xs"
+          className="flex w-full items-center justify-center gap-2 bg-neutral-950 py-3 text-xs font-medium uppercase tracking-wider text-white hover:bg-neutral-800 disabled:opacity-60 disabled:cursor-not-allowed transition-colors cursor-pointer rounded-xs"
         >
           {checking ? (
             <>
