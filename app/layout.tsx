@@ -5,6 +5,8 @@ import { Suspense } from "react";
 import Navbar from "@/components/common/Navbar";
 import Footer from "@/components/common/Footer";
 import AnalyticsTracker from "@/components/AnalyticsTracker";
+import CookieBanner from "@/components/CookieBanner";
+import TrackingScripts from "@/components/TrackingScripts";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -165,10 +167,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </Suspense>
         <main className="flex-1">{children}</main>
         <Footer />
+
+        {/* 🍪 Consent-based Google Analytics & Meta Pixel */}
+        <TrackingScripts />
+
         {/* 🚀 Grow Tech Custom Analytics */}
         <Suspense fallback={null}>
           <AnalyticsTracker site="sutranet" />
         </Suspense>
+
+        <CookieBanner />
       </body>
     </html>
   );

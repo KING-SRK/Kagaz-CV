@@ -102,7 +102,7 @@ export default function HowItWorks() {
         </div>
 
         {/* বটম ব্যানার কল-আউট */}
-        <div className="mt-12 sm:mt-20 border border-neutral-200 bg-neutral-100/60 p-6 sm:p-10 lg:p-12 rounded-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 sm:gap-6">
+        <div className="mt-12 sm:mt-20 border border-neutral-200 bg-white p-6 sm:p-10 lg:p-12 rounded-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 sm:gap-6">
           <div className="space-y-1">
             <h4 className="text-lg sm:text-xl font-serif text-neutral-950">
               Ready to build your verified digital identity?
