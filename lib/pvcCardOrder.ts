@@ -143,26 +143,19 @@ function readLocalOrder(key?: string): PvcOrderRecord | null {
 }
 
 /**
- * অ্যাক্টিভ (নন-ক্যানসেলড) PVC কার্ড অর্ডার আছে কি না চেক করে
+ * কোনো প্রোফাইল বা কার্ডের সর্বশেষ রেকর্ড (Cancelled সহ) খুঁজে বের করে
  */
-export async function getExistingPvcOrder(
+async function findLatestOrderRecord(
   profileKey?: string,
   kagazId?: string,
 ): Promise<PvcOrderRecord | null> {
-  const keys = Array.from(
-    new Set([profileKey, kagazId].map((k) => (k || "").trim()).filter(Boolean)),
-  );
+  const cleanProfile = (profileKey || "").trim();
+  const cleanCard = (kagazId || "").trim();
 
-  if (keys.length === 0) return null;
+  if (!cleanProfile && !cleanCard) return null;
 
   try {
-    const cleanProfile = (profileKey || "").trim();
-    const cleanCard = (kagazId || "").trim();
-
-    let query = supabase
-      .from(ORDERS_TABLE)
-      .select("*")
-      .neq("status", "Cancelled");
+    let query = supabase.from(ORDERS_TABLE).select("*");
 
     if (cleanProfile && cleanCard && cleanProfile !== cleanCard) {
       query = query.or(
@@ -179,15 +172,33 @@ export async function getExistingPvcOrder(
       .maybeSingle();
 
     if (!error && data) {
-      const mapped = mapDbRowToOrder(data as Record<string, unknown>);
-      cacheOrderLocally(mapped);
-      return mapped;
+      return mapDbRowToOrder(data as Record<string, unknown>);
     }
   } catch (err) {
-    console.error("Supabase PVC order lookup failed:", err);
+    console.error("Supabase latest PVC order lookup failed:", err);
   }
 
-  for (const k of keys) {
+  return null;
+}
+
+/**
+ * অ্যাক্টিভ (নন-ক্যানসেলড) PVC কার্ড অর্ডার আছে কি না চেক করে
+ */
+export async function getExistingPvcOrder(
+  profileKey?: string,
+  kagazId?: string,
+): Promise<PvcOrderRecord | null> {
+  const latest = await findLatestOrderRecord(profileKey, kagazId);
+  if (latest) {
+    if (latest.status === "Cancelled") {
+      clearLocalOrderCache(profileKey, kagazId);
+      return null;
+    }
+    cacheOrderLocally(latest);
+    return latest;
+  }
+
+  for (const k of [profileKey, kagazId]) {
     const localMatch = readLocalOrder(k);
     if (localMatch) return localMatch;
   }
@@ -196,7 +207,7 @@ export async function getExistingPvcOrder(
 }
 
 /**
- * প্রথমবার অর্ডার হলে Supabase ডাটাবেসে সেভ করে; আগে অ্যাক্টিভ অর্ডার থাকলে ব্লক করে
+ * অ্যাক্টিভ অর্ডার না থাকলে নতুন অর্ডার সেভ করে; আগে Cancelled থাকলে সেই রো-টাই আবার Order Placed করে আপডেট করে
  */
 export async function saveOneTimePvcOrder(
   input: Omit<PvcOrderRecord, "orderId" | "amount" | "status" | "createdAt">,
@@ -208,27 +219,78 @@ export async function saveOneTimePvcOrder(
     return { ok: false, error: "Profile identifier is missing." };
   }
 
-  const existing = await getExistingPvcOrder(cleanKey, cleanKagazId);
-  if (existing) {
+  const latestRecord = await findLatestOrderRecord(cleanKey, cleanKagazId);
+  if (latestRecord && latestRecord.status !== "Cancelled") {
+    cacheOrderLocally(latestRecord);
     return {
       ok: false,
-      order: existing,
-      error: "You have already placed a one-time PVC card order.",
+      order: latestRecord,
+      error: "You already have an active PVC card order.",
     };
   }
 
-  const orderId = `PVC-${Date.now().toString().slice(-6)}`;
-  const record: PvcOrderRecord = {
-    ...input,
-    profileKey: cleanKey,
-    kagazId: cleanKagazId,
-    orderId,
-    amount: PVC_CARD_PRICE,
-    status: "Order Placed",
-    createdAt: new Date().toISOString(),
-  };
+  const nowIso = new Date().toISOString();
 
   try {
+    // আগে Cancelled করা রেকর্ড থাকলে নতুন রো না বানিয়ে সেটাই আবার Order Placed করে আপডেট করি
+    if (latestRecord && latestRecord.status === "Cancelled") {
+      const { data, error } = await supabase
+        .from(ORDERS_TABLE)
+        .update({
+          profile_key: cleanKey,
+          kagaz_id: cleanKagazId,
+          profile_type: input.profileType,
+          recipient_name: input.recipientName,
+          phone: input.phone,
+          address: input.address,
+          pincode: input.pincode || "",
+          lat: input.coords?.lat ?? null,
+          lng: input.coords?.lng ?? null,
+          distance_km: input.distanceKm ?? null,
+          amount: PVC_CARD_PRICE,
+          status: "Order Placed",
+          created_at: nowIso,
+        })
+        .eq("order_id", latestRecord.orderId)
+        .select("*")
+        .single();
+
+      if (error) {
+        console.error("Failed to re-activate cancelled PVC order:", error);
+        return {
+          ok: false,
+          error: "Could not re-place your order right now. Please try again.",
+        };
+      }
+
+      const reactivated = data
+        ? mapDbRowToOrder(data as Record<string, unknown>)
+        : {
+            ...input,
+            profileKey: cleanKey,
+            kagazId: cleanKagazId,
+            orderId: latestRecord.orderId,
+            amount: PVC_CARD_PRICE,
+            status: "Order Placed" as const,
+            createdAt: nowIso,
+          };
+
+      cacheOrderLocally(reactivated);
+      return { ok: true, order: reactivated };
+    }
+
+    // একদম প্রথমবার অর্ডার হলে নতুন রো সেভ করি
+    const orderId = `PVC-${Date.now().toString().slice(-6)}`;
+    const record: PvcOrderRecord = {
+      ...input,
+      profileKey: cleanKey,
+      kagazId: cleanKagazId,
+      orderId,
+      amount: PVC_CARD_PRICE,
+      status: "Order Placed",
+      createdAt: nowIso,
+    };
+
     const { data, error } = await supabase
       .from(ORDERS_TABLE)
       .insert([
