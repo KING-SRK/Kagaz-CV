@@ -32,6 +32,15 @@ function getProfileRichnessScore(p: TalentProfile): number {
   return score;
 }
 
+// কার্ডগুলো বাম থেকে ডানে (1 -> 2 -> 3, তারপর 4 -> 5 -> 6) কলামে ভাগ করার হেল্পার
+function distributeIntoColumns<T>(items: T[], colCount: number): T[][] {
+  const cols: T[][] = Array.from({ length: colCount }, () => []);
+  items.forEach((item, index) => {
+    cols[index % colCount].push(item);
+  });
+  return cols;
+}
+
 function FindTalentContent() {
   const searchParams = useSearchParams();
   const [profiles, setProfiles] = useState<TalentProfile[]>([]);
@@ -290,6 +299,16 @@ function FindTalentContent() {
 
   const displayedTalents = filteredTalents.slice(0, visibleCount);
 
+  const twoColTalents = useMemo(
+    () => distributeIntoColumns(displayedTalents, 2),
+    [displayedTalents],
+  );
+
+  const threeColTalents = useMemo(
+    () => distributeIntoColumns(displayedTalents, 3),
+    [displayedTalents],
+  );
+
   const activeFilterCount =
     (selectedSector !== "All" ? 1 : 0) +
     (selectedSkill.trim() ? 1 : 0) +
@@ -486,9 +505,47 @@ function FindTalentContent() {
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+                {/* 📱 মোবাইল: ১ কলাম */}
+                <div className="flex flex-col gap-3.5 sm:hidden">
                   {displayedTalents.map((person) => (
-                    <TalentCard key={person.id} person={person} />
+                    <TalentCard
+                      key={person.kagaz_id || person.id}
+                      person={person}
+                    />
+                  ))}
+                </div>
+
+                {/* 📱 ট্যাবলেট: ২ কলাম (১ম বামে, ২য় ডানে, ৩য় বামের নিচে) */}
+                <div className="hidden sm:grid lg:hidden sm:grid-cols-2 gap-4 items-start">
+                  {twoColTalents.map((colItems, colIdx) => (
+                    <div
+                      key={`two-col-${colIdx}`}
+                      className="flex flex-col gap-4"
+                    >
+                      {colItems.map((person) => (
+                        <TalentCard
+                          key={person.kagaz_id || person.id}
+                          person={person}
+                        />
+                      ))}
+                    </div>
+                  ))}
+                </div>
+
+                {/* 💻 ডেস্কটপ: ৩ কলাম (১, ২, ৩ বাম থেকে ডানে—তারপর ৪, ৫, ৬ নিচে) */}
+                <div className="hidden lg:grid lg:grid-cols-3 gap-4 items-start">
+                  {threeColTalents.map((colItems, colIdx) => (
+                    <div
+                      key={`three-col-${colIdx}`}
+                      className="flex flex-col gap-4"
+                    >
+                      {colItems.map((person) => (
+                        <TalentCard
+                          key={person.kagaz_id || person.id}
+                          person={person}
+                        />
+                      ))}
+                    </div>
                   ))}
                 </div>
 

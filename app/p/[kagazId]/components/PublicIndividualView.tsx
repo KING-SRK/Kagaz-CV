@@ -1,6 +1,7 @@
 // app/p/[kagazId]/components/PublicIndividualView.tsx
 "use client";
 
+import { useState, useEffect } from "react";
 import {
   ShieldCheck,
   Phone,
@@ -20,6 +21,8 @@ import {
   Users,
   ExternalLink,
   CheckCircle2,
+  X,
+  ZoomIn,
 } from "lucide-react";
 import {
   DEFAULT_INDIVIDUAL_VISIBILITY,
@@ -136,6 +139,19 @@ export default function PublicIndividualView({
 }: {
   profile: PublicProfileData;
 }) {
+  const [isAvatarOpen, setIsAvatarOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isAvatarOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsAvatarOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isAvatarOpen]);
+
   const vis: IndividualVisibility = {
     ...DEFAULT_INDIVIDUAL_VISIBILITY,
     ...(profile.public_visibility || {}),
@@ -206,23 +222,34 @@ export default function PublicIndividualView({
 
         <div className="px-4 sm:px-8 pb-5 sm:pb-6">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 -mt-10 sm:-mt-14 mb-4 relative z-20">
-            <div className="h-20 w-20 sm:h-28 sm:w-28 rounded-full border-4 border-white bg-neutral-100 shadow-md overflow-hidden flex items-center justify-center shrink-0 relative z-20">
-              {profile.avatar_url ? (
+            {profile.avatar_url ? (
+              <button
+                type="button"
+                onClick={() => setIsAvatarOpen(true)}
+                aria-label="View larger profile photo"
+                className="h-20 w-20 sm:h-28 sm:w-28 rounded-full border-4 border-white bg-neutral-100 shadow-md overflow-hidden flex items-center justify-center shrink-0 relative z-20 group cursor-pointer focus:outline-none focus:ring-2 focus:ring-neutral-900"
+              >
                 <img
                   src={profile.avatar_url}
                   alt={profile.full_name || "Avatar"}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                 />
-              ) : (
+                <span className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center">
+                  <ZoomIn className="h-5 w-5 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                </span>
+              </button>
+            ) : (
+              <div className="h-20 w-20 sm:h-28 sm:w-28 rounded-full border-4 border-white bg-neutral-100 shadow-md overflow-hidden flex items-center justify-center shrink-0 relative z-20">
                 <User className="h-8 w-8 sm:h-10 sm:w-10 text-neutral-400" />
-              )}
-            </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-2.5 sm:px-3 py-1.5 bg-neutral-100 border border-neutral-300 text-[11px] sm:text-xs font-mono font-bold text-neutral-900 rounded-xs">
                 ID: {profile.kagaz_id}
               </span>
               <button
+                type="button"
                 onClick={handleDownloadVCard}
                 className="flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 bg-neutral-900 text-white text-[11px] sm:text-xs font-mono uppercase rounded-xs hover:bg-neutral-800 transition-colors cursor-pointer"
               >
@@ -776,6 +803,49 @@ export default function PublicIndividualView({
             </div>
           </section>
         )}
+
+      {/* 🖼️ ছবি বড় করে দেখার Lightbox Modal */}
+      {isAvatarOpen && profile.avatar_url && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${profile.full_name || "Profile"} photo preview`}
+          onClick={() => setIsAvatarOpen(false)}
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs p-4 sm:p-6 flex items-center justify-center"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-lg w-full bg-neutral-950 border border-neutral-800 rounded-sm overflow-hidden shadow-2xl"
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-800 text-white">
+              <div className="min-w-0">
+                <p className="text-sm font-serif font-bold truncate">
+                  {profile.full_name || "SutraNet Member"}
+                </p>
+                <p className="text-[11px] font-mono text-neutral-400">
+                  ID: {profile.kagaz_id}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAvatarOpen(false)}
+                aria-label="Close photo preview"
+                className="p-1.5 text-neutral-300 hover:text-white hover:bg-neutral-800 rounded-xs transition-colors cursor-pointer shrink-0"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="bg-neutral-900 flex items-center justify-center p-2 sm:p-4 max-h-[75vh]">
+              <img
+                src={profile.avatar_url}
+                alt={profile.full_name || "Avatar"}
+                className="max-h-[68vh] w-auto max-w-full object-contain rounded-xs"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

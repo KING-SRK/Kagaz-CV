@@ -15,12 +15,29 @@ import {
 } from "lucide-react";
 import { CardProps } from "./types";
 
+function formatField(val?: string | null): { text: string; isEmpty: boolean } {
+  const clean = (val || "").trim();
+  if (!clean || clean.toLowerCase() === "not set") {
+    return { text: "Not Set", isEmpty: true };
+  }
+  return { text: clean, isEmpty: false };
+}
+
 export default function DuoSplitCard({
   kagazId,
   data,
   userProfileUrl,
 }: CardProps) {
   const [isFlipped, setIsFlipped] = useState(false);
+
+  const idField = formatField(kagazId);
+  const nameField = formatField(data.name);
+  const titleField = formatField(data.title);
+  const dobField = formatField(data.dob);
+  const genderField = formatField(data.gender);
+  const phoneField = formatField(data.phone);
+  const addressField = formatField(data.address);
+  const emailField = formatField(data.email);
 
   const frontContent = (
     <div
@@ -50,8 +67,14 @@ export default function DuoSplitCard({
 
         {/* মাঝখানের অংশ: আইডি ঠিক মাঝে হাইলাইটেড */}
         <div className="py-0.5 text-center flex justify-center items-center gap-2 px-2.5 rounded-md w-fit mx-auto">
-          <span className="text-base sm:text-lg font-mono font-bold text-neutral-950 tracking-wider">
-            {kagazId}
+          <span
+            className={`text-base sm:text-lg font-mono font-bold tracking-wider ${
+              idField.isEmpty
+                ? "text-neutral-400 italic font-normal"
+                : "text-neutral-950"
+            }`}
+          >
+            {idField.text}
           </span>
         </div>
 
@@ -73,24 +96,40 @@ export default function DuoSplitCard({
           </div>
 
           <div className="min-w-0 flex-1 space-y-0.5">
-            <h2 className="text-sm sm:text-base font-serif font-bold text-neutral-950 truncate tracking-wide leading-tight">
-              {data.name || "YOUR NAME"}
+            <h2
+              className={`text-sm sm:text-base font-serif font-bold truncate tracking-wide leading-tight ${
+                nameField.isEmpty
+                  ? "text-neutral-400 italic font-normal"
+                  : "text-neutral-950"
+              }`}
+            >
+              {nameField.text}
             </h2>
-            <p className="text-[9.5px] sm:text-[10px] font-mono font-semibold tracking-wider uppercase text-neutral-700 truncate">
-              {data.title || "PROFESSIONAL ROLE"}
+            <p
+              className={`text-[9.5px] sm:text-[10px] font-mono font-semibold tracking-wider uppercase truncate ${
+                titleField.isEmpty
+                  ? "text-neutral-400 italic font-normal"
+                  : "text-neutral-700"
+              }`}
+            >
+              {titleField.text}
             </p>
           </div>
         </div>
 
-        {/* নিচের অংশ: ফোন, লোকেশন ও ইমেইল */}
+        {/* নিচের অংশ: জন্মতারিখ, লিঙ্গ, ফোন, লোকেশন ও ইমেইল */}
         <div className="space-y-1 text-[10px] font-mono text-neutral-900 border-t border-neutral-300 pt-1.5">
           <div className="flex items-center gap-5 truncate">
             <div className="flex items-center gap-2 truncate">
               <div className="p-0.5 text-slate-950 rounded-xs shrink-0">
                 <CalendarFold className="h-3 w-3" />
               </div>
-              <span className="truncate font-medium">
-                {data.dob || "DD/MM/YYYY"}
+              <span
+                className={`truncate font-medium ${
+                  dobField.isEmpty ? "text-neutral-400 italic" : ""
+                }`}
+              >
+                {dobField.text}
               </span>
             </div>
 
@@ -98,8 +137,12 @@ export default function DuoSplitCard({
               <div className="p-0.5 text-slate-950 rounded-xs shrink-0">
                 <UserCheck className="h-3 w-3" />
               </div>
-              <span className="truncate font-medium">
-                {data.gender || "GENDER"}
+              <span
+                className={`truncate font-medium ${
+                  genderField.isEmpty ? "text-neutral-400 italic" : ""
+                }`}
+              >
+                {genderField.text}
               </span>
             </div>
           </div>
@@ -108,8 +151,12 @@ export default function DuoSplitCard({
             <div className="p-0.5 text-slate-950 rounded-xs shrink-0">
               <Phone className="h-3 w-3" />
             </div>
-            <span className="truncate font-medium">
-              {data.phone || "123 - 456799"}
+            <span
+              className={`truncate font-medium ${
+                phoneField.isEmpty ? "text-neutral-400 italic" : ""
+              }`}
+            >
+              {phoneField.text}
             </span>
           </div>
 
@@ -117,8 +164,12 @@ export default function DuoSplitCard({
             <div className="p-0.5 text-slate-950 rounded-xs shrink-0">
               <MapPin className="h-3 w-3" />
             </div>
-            <span className="truncate font-medium">
-              {data.address || "Kolkata, India"}
+            <span
+              className={`truncate font-medium ${
+                addressField.isEmpty ? "text-neutral-400 italic" : ""
+              }`}
+            >
+              {addressField.text}
             </span>
           </div>
 
@@ -126,8 +177,12 @@ export default function DuoSplitCard({
             <div className="p-0.5 text-slate-950 rounded-xs shrink-0">
               <Mail className="h-3 w-3" />
             </div>
-            <span className="truncate font-medium">
-              {data.email || "youremail@gmail.com"}
+            <span
+              className={`truncate font-medium ${
+                emailField.isEmpty ? "text-neutral-400 italic" : ""
+              }`}
+            >
+              {emailField.text}
             </span>
           </div>
         </div>
@@ -230,10 +285,10 @@ export default function DuoSplitCard({
         </div>
       </div>
 
-      {/* এক্সপোর্ট-রেডি ফ্ল্যাট কপি (কোনো 3D রোটেশন ছাড়াই দুটো পিঠ একসাথে ডাউনলোডের জন্য) */}
+      {/* এক্সপোর্ট-রেডি ফ্ল্যাট কপি (কোনো 3D রোটেশন ছাড়াই দুটো পিঠ একসাথে ডাউনলোডের জন্য) */}
       <div
         aria-hidden="true"
-        className="fixed -left-[9999px] top-0 pointer-events-none"
+        className="fixed left-[-9999px] top-0 pointer-events-none"
       >
         <div id="card-front-side" style={{ width: 440, height: 265 }}>
           {frontContent}

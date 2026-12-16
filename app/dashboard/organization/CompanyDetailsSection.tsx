@@ -1,7 +1,7 @@
 // app/dashboard/organization/CompanyDetailsSection.tsx
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useMemo } from "react";
 import {
   Building2,
   PhoneCall,
@@ -19,6 +19,7 @@ import {
   Briefcase,
   Award,
   FolderKanban,
+  Lock,
 } from "lucide-react";
 
 import {
@@ -39,14 +40,84 @@ import OrgOperationsTab from "./tabs/OrgOperationsTab";
 import OrgPortfolioTab from "./tabs/OrgPortfolioTab";
 import OrgDocumentsTab from "./tabs/OrgDocumentsTab";
 
+function normalizeValue(val: unknown): unknown {
+  if (val === undefined || val === null) return "";
+  if (Array.isArray(val)) {
+    return val.map(normalizeValue);
+  }
+  if (typeof val === "object") {
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(val as Record<string, unknown>).sort()) {
+      sorted[key] = normalizeValue((val as Record<string, unknown>)[key]);
+    }
+    return sorted;
+  }
+  return val;
+}
+
+function isFieldChanged(a: unknown, b: unknown): boolean {
+  return (
+    JSON.stringify(normalizeValue(a)) !== JSON.stringify(normalizeValue(b))
+  );
+}
+
+function isOrgTabDirty(
+  tabId: string,
+  draft: FullCompanyProfile,
+  company: FullCompanyProfile,
+): boolean {
+  switch (tabId) {
+    case "basic":
+      return (
+        isFieldChanged(draft.company_name, company.company_name) ||
+        isFieldChanged(draft.logo_url, company.logo_url) ||
+        isFieldChanged(draft.cover_url, company.cover_url) ||
+        isFieldChanged(draft.business_type, company.business_type) ||
+        isFieldChanged(draft.industry, company.industry) ||
+        isFieldChanged(draft.business_category, company.business_category) ||
+        isFieldChanged(draft.short_description, company.short_description) ||
+        isFieldChanged(
+          draft.detailed_description,
+          company.detailed_description,
+        ) ||
+        isFieldChanged(draft.est_year, company.est_year) ||
+        isFieldChanged(draft.business_size, company.business_size) ||
+        isFieldChanged(draft.social_links, company.social_links)
+      );
+    case "contact":
+      return (
+        isFieldChanged(draft.contacts, company.contacts) ||
+        isFieldChanged(draft.website, company.website)
+      );
+    case "location":
+      return isFieldChanged(draft.branches, company.branches);
+    case "offerings":
+      return isFieldChanged(draft.offerings, company.offerings);
+    case "legal":
+      return isFieldChanged(draft.legal_info, company.legal_info);
+    case "team":
+      return isFieldChanged(draft.team_members, company.team_members);
+    case "achievements":
+      return isFieldChanged(draft.achievements, company.achievements);
+    case "operations":
+      return isFieldChanged(draft.operations, company.operations);
+    case "portfolio":
+      return isFieldChanged(draft.portfolio, company.portfolio);
+    default:
+      return false;
+  }
+}
+
 export default function CompanyDetailsSection() {
   const [activeTab, setActiveTab] = useState<string>("basic");
   const [isEditing, setIsEditing] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [profileId, setProfileId] = useState<string>("");
+  const [lockWarning, setLockWarning] = useState<string | null>(null);
 
   const contentAreaRef = useRef<HTMLDivElement>(null);
+  const warningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [company, setCompany] = useState<FullCompanyProfile>({
     profile_id: "",
@@ -85,6 +156,106 @@ export default function CompanyDetailsSection() {
 
   const [draft, setDraft] = useState<FullCompanyProfile>(company);
 
+  const sections = useMemo(
+    () => [
+      {
+        id: "basic",
+        shortTitle: "Basic Info",
+        title: "Basic Company Information",
+        desc: "Company name, logo, business type, industry & social links.",
+        icon: Building2,
+      },
+      {
+        id: "contact",
+        shortTitle: "Contacts",
+        title: "Contact Information",
+        desc: "Official emails, phone numbers, WhatsApp & department contacts.",
+        icon: PhoneCall,
+      },
+      {
+        id: "location",
+        shortTitle: "Locations",
+        title: "Business Locations",
+        desc: "Head office, branches, retail stores & Google Maps links.",
+        icon: MapPin,
+      },
+      {
+        id: "offerings",
+        shortTitle: "Offerings",
+        title: "Products & Services",
+        desc: "Catalog of products, services, pricing & availability.",
+        icon: Package,
+      },
+      {
+        id: "legal",
+        shortTitle: "Legal & Tax",
+        title: "Legal & Government Registration",
+        desc: "GSTIN, PAN, CIN, Udyam, Trade/FSSAI licences & compliance.",
+        icon: ShieldCheck,
+      },
+      {
+        id: "team",
+        shortTitle: "Team",
+        title: "Company Team & Management",
+        desc: "Founders, leadership team & verified SutraNet members.",
+        icon: Users,
+      },
+      {
+        id: "achievements",
+        shortTitle: "Achievements",
+        title: "Achievements & Certifications",
+        desc: "Awards, certifications & recognitions.",
+        icon: Award,
+      },
+      {
+        id: "operations",
+        shortTitle: "Operations",
+        title: "Business Operations",
+        desc: "Opening hours, home delivery, online orders & payment methods.",
+        icon: Clock,
+      },
+      {
+        id: "portfolio",
+        shortTitle: "Portfolio",
+        title: "Company Portfolio & Gallery",
+        desc: "Showcase of company products & services.",
+        icon: FolderKanban,
+      },
+      {
+        id: "careers",
+        shortTitle: "Careers",
+        title: "Careers & Job Vacancies",
+        desc: "Job openings, job applications & interviews.",
+        icon: Briefcase,
+      },
+    ],
+    [],
+  );
+
+  const hasUnsavedChanges = useMemo(() => {
+    if (!isEditing) return false;
+    return sections.some((sec) => isOrgTabDirty(sec.id, draft, company));
+  }, [isEditing, draft, company, sections]);
+
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (hasUnsavedChanges) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  useEffect(() => {
+    return () => {
+      if (warningTimerRef.current) {
+        clearTimeout(warningTimerRef.current);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     async function loadCompany() {
       const activeId = localStorage.getItem("kagaz_active_id");
@@ -105,83 +276,29 @@ export default function CompanyDetailsSection() {
     loadCompany();
   }, []);
 
-  const sections = [
-    {
-      id: "basic",
-      shortTitle: "Basic Info",
-      title: "Basic Company Information",
-      desc: "Company name, logo, business type, industry & social links.",
-      icon: Building2,
-    },
-    {
-      id: "contact",
-      shortTitle: "Contacts",
-      title: "Contact Information",
-      desc: "Official emails, phone numbers, WhatsApp & department contacts.",
-      icon: PhoneCall,
-    },
-    {
-      id: "location",
-      shortTitle: "Locations",
-      title: "Business Locations",
-      desc: "Head office, branches, retail stores & Google Maps links.",
-      icon: MapPin,
-    },
-    {
-      id: "offerings",
-      shortTitle: "Offerings",
-      title: "Products & Services",
-      desc: "Catalog of products, services, pricing & availability.",
-      icon: Package,
-    },
-    {
-      id: "legal",
-      shortTitle: "Legal & Tax",
-      title: "Legal & Government Registration",
-      desc: "GSTIN, PAN, CIN, Udyam, Trade/FSSAI licences & compliance.",
-      icon: ShieldCheck,
-    },
-    {
-      id: "team",
-      shortTitle: "Team",
-      title: "Company Team & Management",
-      desc: "Founders, leadership team & verified SutraNet members.",
-      icon: Users,
-    },
-    {
-      id: "achievements",
-      shortTitle: "Achievements",
-      title: "Achievements & Certifications",
-      desc: "Awards, certifications & recognitions.",
-      icon: Award,
-    },
-    {
-      id: "operations",
-      shortTitle: "Operations",
-      title: "Business Operations",
-      desc: "Opening hours, home delivery, online orders & payment methods.",
-      icon: Clock,
-    },
-    {
-      id: "portfolio",
-      shortTitle: "Portfolio",
-      title: "Company Portfolio & Gallery",
-      desc: "Showcase of company products & services.",
-      icon: FolderKanban,
-    },
-    {
-      id: "careers",
-      shortTitle: "Careers",
-      title: "Careers & Job Vacancies",
-      desc: "Job openings, job applications & interviews.",
-      icon: Briefcase,
-    },
-  ];
+  const activeSection = sections.find((s) => s.id === activeTab);
 
+  // 🔒 কোনো পরিবর্তন থাকলে Save/Cancel না করা পর্যন্ত আটকাবে, আর কিছু না বদলালে পরের ট্যাবে View মোডে যাবে
   const handleTabChange = (tabId: string) => {
-    setActiveTab(tabId);
+    if (tabId === activeTab) return;
+
+    if (hasUnsavedChanges) {
+      setLockWarning(
+        `Please Save or Cancel your changes in "${activeSection?.title || "current tab"}" before switching tabs.`,
+      );
+      if (warningTimerRef.current) {
+        clearTimeout(warningTimerRef.current);
+      }
+      warningTimerRef.current = setTimeout(() => {
+        setLockWarning(null);
+      }, 4000);
+      return;
+    }
+
     setDraft(company);
-    setIsEditing(false);
+    setIsEditing(false); // ✅ পরের ট্যাবে গেলে সবসময় View মোডে খুলবে
+    setActiveTab(tabId);
+    setLockWarning(null);
 
     if (
       typeof window !== "undefined" &&
@@ -197,6 +314,18 @@ export default function CompanyDetailsSection() {
     }
   };
 
+  const handleStartEdit = () => {
+    setDraft(company);
+    setIsEditing(true);
+    setLockWarning(null);
+  };
+
+  const handleCancel = () => {
+    setDraft(company);
+    setIsEditing(false);
+    setLockWarning(null);
+  };
+
   const handleSave = async () => {
     if (!profileId) return;
     setSaving(true);
@@ -206,6 +335,7 @@ export default function CompanyDetailsSection() {
       if (res.success) {
         setCompany({ ...draft });
         setIsEditing(false);
+        setLockWarning(null);
 
         window.dispatchEvent(
           new CustomEvent("company-updated", { detail: draft }),
@@ -229,10 +359,9 @@ export default function CompanyDetailsSection() {
     );
   }
 
-  const activeSection = sections.find((s) => s.id === activeTab);
   const canEditTab = activeTab !== "careers" && activeTab !== "documents";
 
-  // এডিট / সেভ বাটন গ্রুপ (মোবাইল ও ডেস্কটপ উভয়ের জন্য)
+  // এডিট / সেভ বাটন গ্রুপ (মোবাইল ও ডেস্কটপ উভয়ের জন্য)
   const renderActionButtons = (isMobile = false) => {
     if (!canEditTab) return null;
 
@@ -240,10 +369,7 @@ export default function CompanyDetailsSection() {
       return (
         <button
           type="button"
-          onClick={() => {
-            setDraft(company);
-            setIsEditing(true);
-          }}
+          onClick={handleStartEdit}
           className={`${
             isMobile ? "w-full justify-center py-2.5" : "px-4 py-2"
           } inline-flex items-center gap-2 bg-neutral-950 hover:bg-neutral-800 text-white text-xs font-mono uppercase tracking-wider rounded-xs transition-colors cursor-pointer shadow-2xs`}
@@ -260,10 +386,7 @@ export default function CompanyDetailsSection() {
       <div className={`flex items-center gap-2 ${isMobile ? "w-full" : ""}`}>
         <button
           type="button"
-          onClick={() => {
-            setDraft(company);
-            setIsEditing(false);
-          }}
+          onClick={handleCancel}
           disabled={saving}
           className={`${
             isMobile ? "flex-1 justify-center py-2.5" : "px-3.5 py-2"
@@ -300,7 +423,7 @@ export default function CompanyDetailsSection() {
             <Sparkles className="h-3 w-3 shrink-0" /> Organization Profile
           </span>
           <h2 className="text-lg sm:text-xl font-serif text-neutral-950 mt-0.5 sm:mt-1 truncate">
-            Business Identity, Offerings & Operations
+            Business Identity, Offerings &amp; Operations
           </h2>
         </div>
 
@@ -316,23 +439,33 @@ export default function CompanyDetailsSection() {
           {sections.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
+            const isLocked = hasUnsavedChanges && !isActive;
+
             return (
               <button
                 key={item.id}
                 type="button"
+                aria-disabled={isLocked}
                 onClick={() => handleTabChange(item.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xs text-[11px] font-mono uppercase tracking-wider border transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xs text-[11px] font-mono uppercase tracking-wider border transition-colors whitespace-nowrap ${
                   isActive
-                    ? "bg-neutral-950 text-white border-neutral-950 font-bold shadow-2xs"
-                    : "bg-white text-neutral-600 border-neutral-200/90 hover:border-neutral-400"
+                    ? "bg-neutral-950 text-white border-neutral-950 font-bold shadow-2xs cursor-pointer"
+                    : isLocked
+                      ? "bg-neutral-100/80 text-neutral-400 border-neutral-200/70 opacity-60 cursor-not-allowed"
+                      : "bg-white text-neutral-600 border-neutral-200/90 hover:border-neutral-400 cursor-pointer"
                 }`}
               >
                 <Icon
                   className={`h-3.5 w-3.5 ${
-                    isActive ? "text-emerald-400" : "text-neutral-500"
+                    isActive
+                      ? "text-emerald-400"
+                      : isLocked
+                        ? "text-neutral-400"
+                        : "text-neutral-500"
                   }`}
                 />
                 <span>{item.shortTitle}</span>
+                {isLocked && <Lock className="h-3 w-3 text-neutral-400" />}
               </button>
             );
           })}
@@ -346,15 +479,20 @@ export default function CompanyDetailsSection() {
           {sections.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
+            const isLocked = hasUnsavedChanges && !isActive;
+
             return (
               <button
                 key={item.id}
                 type="button"
+                aria-disabled={isLocked}
                 onClick={() => handleTabChange(item.id)}
-                className={`w-full flex items-start justify-between p-3.5 text-left transition-colors duration-150 rounded-xs cursor-pointer outline-none border ${
+                className={`w-full flex items-start justify-between p-3.5 text-left transition-colors duration-150 rounded-xs outline-none border ${
                   isActive
-                    ? "bg-white text-neutral-950 shadow-xs border-neutral-200/80"
-                    : "bg-transparent border-transparent text-neutral-500 hover:bg-neutral-100/60 hover:text-neutral-900"
+                    ? "bg-white text-neutral-950 shadow-xs border-neutral-200/80 cursor-pointer"
+                    : isLocked
+                      ? "bg-transparent border-transparent text-neutral-400 opacity-55 cursor-not-allowed"
+                      : "bg-transparent border-transparent text-neutral-500 hover:bg-neutral-100/60 hover:text-neutral-900 cursor-pointer"
                 }`}
               >
                 <div className="flex items-start gap-3 min-w-0">
@@ -380,13 +518,17 @@ export default function CompanyDetailsSection() {
                     </p>
                   </div>
                 </div>
-                <ChevronRight
-                  className={`h-4 w-4 shrink-0 mt-1 transition-transform ${
-                    isActive
-                      ? "translate-x-0.5 text-neutral-950"
-                      : "text-neutral-300"
-                  }`}
-                />
+                {isLocked ? (
+                  <Lock className="h-3.5 w-3.5 shrink-0 mt-1 text-neutral-400" />
+                ) : (
+                  <ChevronRight
+                    className={`h-4 w-4 shrink-0 mt-1 transition-transform ${
+                      isActive
+                        ? "translate-x-0.5 text-neutral-950"
+                        : "text-neutral-300"
+                    }`}
+                  />
+                )}
               </button>
             );
           })}
@@ -401,6 +543,24 @@ export default function CompanyDetailsSection() {
           {canEditTab && (
             <div className="md:hidden pb-4 mb-4 border-b border-neutral-100">
               {renderActionButtons(true)}
+            </div>
+          )}
+
+          {/* 🔒 পরিবর্তন হয়ে থাকলে অন্য ট্যাবে ক্লিক করলে ওয়ার্নিং মেসেজ */}
+          {lockWarning && hasUnsavedChanges && (
+            <div className="mb-4 px-3.5 py-2.5 bg-amber-50 border border-amber-200 text-amber-900 rounded-xs flex items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <Lock className="h-4 w-4 text-amber-600 shrink-0" />
+                <span>{lockWarning}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLockWarning(null)}
+                className="text-amber-700 hover:text-amber-950 p-1 cursor-pointer shrink-0"
+                aria-label="Dismiss notice"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             </div>
           )}
 

@@ -37,7 +37,6 @@ export default function TalentCard({ person }: { person: TalentProfile }) {
       ? person.skills.filter((s) => s.trim())
       : [];
 
-  // বর্তমান বা সর্বশেষ কাজের অভিজ্ঞতা বের করা
   const latestExp =
     vis.experience && Array.isArray(person.experience)
       ? person.experience.find(
@@ -45,7 +44,6 @@ export default function TalentCard({ person }: { person: TalentProfile }) {
         ) || person.experience.find((e) => e.designation || e.company)
       : undefined;
 
-  // সর্বশেষ শিক্ষাগত যোগ্যতা (যদি কোনো কাজ না থাকে তবে ফলব্যাক হিসেবে)
   const latestEdu =
     !latestExp &&
     vis.education &&
@@ -54,7 +52,6 @@ export default function TalentCard({ person }: { person: TalentProfile }) {
       ? person.profile_education[0]
       : undefined;
 
-  // প্রোজেক্টস হাইলাইট
   const validProjects =
     vis.projects && Array.isArray(person.projects)
       ? person.projects.filter((p) => p.title?.trim())
@@ -65,7 +62,6 @@ export default function TalentCard({ person }: { person: TalentProfile }) {
   const showFreelanceBadge =
     vis.career_preferences && person.career_preferences?.availableForFreelance;
 
-  // প্রোফাইল ভিউ কাউন্ট নিরাপদে পড়া
   const rawViews =
     (person as TalentProfile & { views_count?: number; views?: number })
       .views_count ??
@@ -75,7 +71,7 @@ export default function TalentCard({ person }: { person: TalentProfile }) {
   const viewsCount = Number(rawViews) || 0;
 
   return (
-    <div className="bg-white border border-neutral-300 hover:border-neutral-950 rounded-sm overflow-hidden flex flex-col justify-between shadow-xs hover:shadow-lg transition-all duration-300 group min-w-0">
+    <div className="relative bg-white border border-neutral-300 hover:border-neutral-950 rounded-sm overflow-hidden flex flex-col shadow-xs hover:shadow-lg transition-all duration-300 group min-w-0">
       <div>
         {/* ১. ক্লিন টপ আইডি স্ট্রিপ + ভিউ কাউন্টার */}
         <div className="px-3.5 sm:px-4 py-2 bg-neutral-50 border-b border-neutral-200/80 flex items-center justify-between gap-2">
@@ -250,11 +246,11 @@ export default function TalentCard({ person }: { person: TalentProfile }) {
         </div>
       </div>
 
-      {/* ৭. ফুটার CTA বাটন */}
+      {/* ৭. ফুটার CTA বাটন — পুরো কার্ড ক্লিকেবল */}
       <div className="px-3.5 sm:px-5 pb-3.5 sm:pb-4">
         <Link
           href={`/p/${person.kagaz_id}`}
-          className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 bg-neutral-950 text-white hover:bg-neutral-800 active:bg-neutral-900 text-[11px] font-mono uppercase tracking-wider rounded-xs transition-colors"
+          className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 bg-neutral-950 text-white hover:bg-neutral-800 active:bg-neutral-900 text-[11px] font-mono uppercase tracking-wider rounded-xs transition-colors after:absolute after:inset-0"
         >
           <span>View Public Profile</span>
           <ArrowUpRight className="h-3.5 w-3.5 text-emerald-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0" />

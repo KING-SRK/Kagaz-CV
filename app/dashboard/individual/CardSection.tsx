@@ -2,29 +2,117 @@
 
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
-import { Check, Copy, Download, ExternalLink, Loader2 } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  Loader2,
+  CreditCard,
+  Info,
+} from "lucide-react";
 import { toPng } from "html-to-image";
 import { supabase } from "@/lib/supabaseClient";
 import { getIndividualProfile } from "@/lib/individualService";
+import { PVC_CARD_PRICE } from "@/lib/pvcCardOrder";
 import SmartCard, { CardDesignType } from "./SmartCard";
 import IndividualPrivacyModal from "./components/IndividualPrivacyModal";
+
+function isSet(val?: string | null): boolean {
+  if (!val) return false;
+  const clean = val.trim().toLowerCase();
+  return (
+    clean !== "" &&
+    clean !== "not set" &&
+    clean !== "dd/mm/yyyy" &&
+    clean !== "null" &&
+    clean !== "undefined"
+  );
+}
+
+function formatMissingList(items: string[]): string {
+  if (items.length === 0) return "";
+  if (items.length === 1) return items[0];
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
+}
 
 export default function CardSection() {
   const [kagazId, setKagazId] = useState("");
   const [role, setRole] = useState("individual");
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
   const [scale, setScale] = useState(1);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
 
   const cardRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const defaultDesign: CardDesignType = "duo-split";
 
   const CARD_WIDTH = 440;
   const CARD_HEIGHT = 265;
 
-  // 📱 স্ক্রিন ছোট হলে অটোমেটিক স্কেল হিসাব করবে যাতে কার্ডের একবিন্দুও না কাটে
+  const [cardData, setCardData] = useState({
+    name: "Not Set",
+    phone: "Not Set",
+    avatarUrl: "",
+    title: "Not Set",
+    dob: "Not Set",
+    gender: "Not Set",
+    tagline: "",
+    address: "Not Set",
+    email: "Not Set",
+  });
+
+  const hasValidId = isSet(kagazId);
+  const hasValidName = isSet(cardData.name);
+  const hasValidPhone = isSet(cardData.phone);
+  const hasValidDob = isSet(cardData.dob);
+  const hasValidGender = isSet(cardData.gender);
+  const hasValidAvatar = isSet(cardData.avatarUrl);
+
+  const missingFields = (() => {
+    const list: string[] = [];
+    if (!hasValidName) list.push("name");
+    if (!hasValidPhone) list.push("phone number");
+    if (!hasValidDob) list.push("date of birth");
+    if (!hasValidGender) list.push("gender");
+    if (!hasValidAvatar) list.push("profile photo");
+    return list;
+  })();
+
+  const canDownloadCard = hasValidId && missingFields.length === 0;
+
+  const missingReason = (() => {
+    if (!hasValidId) {
+      return "No SutraNet ID found.";
+    }
+    if (missingFields.length > 0) {
+      return `Set your ${formatMissingList(missingFields)} in your profile to download the card.`;
+    }
+    return null;
+  })();
+
+  const showNotice = (message: string) => {
+    setDownloadNotice(message);
+    if (noticeTimerRef.current) {
+      clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = setTimeout(() => {
+      setDownloadNotice(null);
+    }, 3500);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) {
+        clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     const updateScale = () => {
       if (wrapperRef.current) {
@@ -42,18 +130,6 @@ export default function CardSection() {
     return () => window.removeEventListener("resize", updateScale);
   }, []);
 
-  const [cardData, setCardData] = useState({
-    name: "Member Name",
-    phone: "Not Set",
-    avatarUrl: "",
-    title: "Identity Holder",
-    dob: "DD/MM/YYYY",
-    gender: "M",
-    tagline: "",
-    address: "",
-    email: "",
-  });
-
   useEffect(() => {
     async function fetchData() {
       const activeId = localStorage.getItem("kagaz_active_id");
@@ -66,28 +142,24 @@ export default function CardSection() {
       const { data } = await getIndividualProfile(activeId);
 
       if (data) {
-        setKagazId(data.kagaz_id || activeId);
+        setKagazId(data.kagaz_id || "");
 
         const primaryLoc = data.profile_locations?.[0];
         const formattedAddress =
           primaryLoc?.city && primaryLoc?.state
             ? `${primaryLoc.city}, ${primaryLoc.state}`
-            : primaryLoc?.address_line || "Kolkata, WB";
+            : primaryLoc?.address_line || "Not Set";
 
         setCardData({
-          name: data.full_name || "Official Member",
-          phone: data.phone || "Not Set",
+          name: data.full_name?.trim() || "Not Set",
+          phone: data.phone?.trim() || "Not Set",
           avatarUrl: data.avatar_url || "",
-          title:
-            data.title ||
-            (data.role === "individual"
-              ? "Certified Member"
-              : "Commercial Hub"),
-          dob: data.dob || "DD/MM/YYYY",
-          gender: data.gender ? data.gender.toUpperCase() : "Gender",
+          title: data.title?.trim() || "Not Set",
+          dob: data.dob?.trim() || "Not Set",
+          gender: data.gender?.trim() ? data.gender.toUpperCase() : "Not Set",
           tagline: data.role === "organization" ? "Commercial Hub" : "",
           address: formattedAddress,
-          email: data.email || "",
+          email: data.email?.trim() || "Not Set",
         });
       } else {
         const { data: directData } = await supabase
@@ -99,27 +171,25 @@ export default function CardSection() {
           .maybeSingle();
 
         if (directData) {
-          setKagazId(directData.kagaz_id || activeId);
+          setKagazId(directData.kagaz_id || "");
 
           const fallbackAddress =
             directData.city && directData.state
               ? `${directData.city}, ${directData.state}`
-              : directData.address_line || "Kolkata, WB";
+              : directData.address_line || "Not Set";
 
           setCardData({
-            name: directData.full_name || "Official Member",
-            phone: directData.phone || "Not Set",
+            name: directData.full_name?.trim() || "Not Set",
+            phone: directData.phone?.trim() || "Not Set",
             avatarUrl: directData.avatar_url || "",
-            title:
-              directData.title ||
-              (directData.role === "individual" ? "Certified Member" : ""),
-            dob: directData.dob || "DD/MM/YYYY",
-            gender: directData.gender
+            title: directData.title?.trim() || "Not Set",
+            dob: directData.dob?.trim() || "Not Set",
+            gender: directData.gender?.trim()
               ? directData.gender.toUpperCase()
-              : "Gender",
+              : "Not Set",
             tagline: directData.role === "organization" ? "Commercial Hub" : "",
             address: fallbackAddress,
-            email: "",
+            email: "Not Set",
           });
         }
       }
@@ -140,16 +210,27 @@ export default function CardSection() {
 
         setCardData((prev) => ({
           ...prev,
-          name: updated.full_name || prev.name,
+          name:
+            updated.full_name !== undefined
+              ? updated.full_name?.trim() || "Not Set"
+              : prev.name,
           phone:
             updated.phone !== undefined
-              ? updated.phone || "Not Set"
+              ? updated.phone?.trim() || "Not Set"
               : prev.phone,
-          title: updated.title || prev.title,
-          dob: updated.dob || prev.dob,
+          title:
+            updated.title !== undefined
+              ? updated.title?.trim() || "Not Set"
+              : prev.title,
+          dob:
+            updated.dob !== undefined
+              ? updated.dob?.trim() || "Not Set"
+              : prev.dob,
           avatarUrl: updated.avatar_url ?? prev.avatarUrl,
-          gender: updated.gender ? updated.gender.toUpperCase() : prev.gender,
-          ...(locStr && { address: locStr }),
+          gender: updated.gender?.trim()
+            ? updated.gender.toUpperCase()
+            : prev.gender,
+          ...(locStr !== undefined && { address: locStr || "Not Set" }),
         }));
       }
     };
@@ -162,14 +243,24 @@ export default function CardSection() {
   }, []);
 
   const handleCopyLink = () => {
-    if (!kagazId) return;
+    if (!kagazId.trim()) {
+      showNotice("No SutraNet ID found to copy.");
+      return;
+    }
     navigator.clipboard.writeText(`${window.location.origin}/p/${kagazId}`);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // ⚡ এক ক্লিকেই সামনের ও পেছনের দুটো পিঠ আলাদা HD ইমেজ হিসেবে ডাউনলোড হবে
   const handleDownloadCard = async () => {
+    if (!canDownloadCard) {
+      showNotice(
+        missingReason ||
+          "Complete your required profile details to download the card.",
+      );
+      return;
+    }
+
     const frontEl = document.getElementById("card-front-side");
     const backEl = document.getElementById("card-back-side");
 
@@ -177,8 +268,8 @@ export default function CardSection() {
 
     try {
       setDownloading(true);
+      setDownloadNotice(null);
 
-      // ১. সামনের পিঠ (Front Side) ডাউনলোড
       const frontDataUrl = await toPng(frontEl, {
         cacheBust: true,
         pixelRatio: 3,
@@ -192,32 +283,31 @@ export default function CardSection() {
       });
 
       const frontLink = document.createElement("a");
-      frontLink.download = `${kagazId || "SmartCard"}-Front.png`;
+      frontLink.download = `${kagazId}-Front.png`;
       frontLink.href = frontDataUrl;
       frontLink.click();
 
-      // সামান্য বিরতি দিয়ে পেছনের পিঠ ডাউনলোড (যাতে ব্রাউজার ব্লক না করে)
       await new Promise((resolve) => setTimeout(resolve, 400));
 
-      // ২. পেছনের পিঠ (Back Side) ডাউনলোড
       const backDataUrl = await toPng(backEl, {
         cacheBust: true,
         pixelRatio: 3,
         width: CARD_WIDTH,
         height: CARD_HEIGHT,
         style: {
-          transform: "none", // রোটেশন সরিয়ে একদম সোজা ইমেজ ক্যাপচার করবে
+          transform: "none",
           width: `${CARD_WIDTH}px`,
           height: `${CARD_HEIGHT}px`,
         },
       });
 
       const backLink = document.createElement("a");
-      backLink.download = `${kagazId || "SmartCard"}-Back.png`;
+      backLink.download = `${kagazId}-Back.png`;
       backLink.href = backDataUrl;
       backLink.click();
     } catch (err) {
       console.error("Failed to download card images:", err);
+      showNotice("Could not download card right now. Please try again.");
     } finally {
       setDownloading(false);
     }
@@ -236,7 +326,6 @@ export default function CardSection() {
           style={{
             width: `${CARD_WIDTH}px`,
             height: `${CARD_HEIGHT}px`,
-            // শুধুমাত্র মোবাইলে স্ক্রিন ছোট হলে তবেই scale অ্যাপ্লাই হবে
             ...(scale < 1
               ? {
                   transform: `scale(${scale})`,
@@ -255,13 +344,12 @@ export default function CardSection() {
         </div>
       </div>
 
-      {/* ২. কুইক অ্যাকশন বাটন বার (সম্পূর্ণ রেসপন্সিভ) */}
-      <div className="w-full max-w-95 sm:max-w-110 grid grid-cols-2 sm:flex sm:items-center gap-2 mt-5 px-2 sm:px-0">
-        {/* ১. Copy Link */}
+      {/* ২. কুইক অ্যাকশন বাটন বার */}
+      <div className="w-full max-w-95 sm:max-w-110 grid grid-cols-2 gap-2 mt-5 px-2 sm:px-0">
         <button
           type="button"
           onClick={handleCopyLink}
-          className="flex-1 flex items-center justify-center gap-1.5 border border-neutral-300 bg-white py-2.5 px-3 text-[11px] font-mono uppercase text-neutral-800 hover:bg-neutral-50 transition-colors shadow-xs cursor-pointer rounded-xs"
+          className="flex items-center justify-center gap-1.5 border border-neutral-300 bg-white py-2.5 px-3 text-[11px] font-mono uppercase text-neutral-800 hover:bg-neutral-50 transition-colors shadow-xs cursor-pointer rounded-xs"
         >
           {copied ? (
             <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
@@ -271,32 +359,71 @@ export default function CardSection() {
           <span className="truncate">{copied ? "Copied" : "Copy Link"}</span>
         </button>
 
-        {/* ২. Download Card */}
         <button
           type="button"
           onClick={handleDownloadCard}
-          disabled={downloading}
-          className="flex-1 flex items-center justify-center gap-1.5 border border-neutral-900 bg-neutral-900 py-2.5 px-3 text-[11px] font-mono uppercase text-white hover:bg-neutral-800 disabled:bg-neutral-600 transition-colors shadow-xs cursor-pointer rounded-xs"
+          disabled={!canDownloadCard || downloading}
+          title={missingReason || "Download Smart Card (Front & Back)"}
+          className={`flex items-center justify-center gap-1.5 border py-2.5 px-3 text-[11px] font-mono uppercase transition-colors shadow-xs rounded-xs ${
+            canDownloadCard && !downloading
+              ? "border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-800 cursor-pointer"
+              : "border-neutral-300 bg-neutral-100 text-neutral-400 cursor-not-allowed"
+          }`}
         >
           {downloading ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin text-white shrink-0" />
           ) : (
-            <Download className="h-3.5 w-3.5 text-white shrink-0" />
+            <Download className="h-3.5 w-3.5 shrink-0" />
           )}
           <span className="truncate">
             {downloading ? "Saving..." : "Download"}
           </span>
         </button>
 
-        {/* ৩. Public Page (মোবাইলে নিচে পুরো জায়গা নেবে, ডেস্কটপে পাশে বসবে) */}
         <Link
-          href={`/p/${kagazId}`}
-          className="col-span-2 sm:flex-1 flex items-center justify-center gap-1.5 border border-emerald-600 bg-emerald-50/70 hover:bg-emerald-600 text-emerald-900 hover:text-white py-2.5 px-3 text-[11px] font-mono font-bold uppercase transition-colors shadow-xs rounded-xs"
+          href="/dashboard/order-card"
+          className="flex items-center justify-center gap-1.5 border border-amber-500 bg-amber-50 hover:bg-amber-500 text-amber-950 hover:text-white py-2.5 px-3 text-[11px] font-mono font-bold uppercase transition-colors shadow-xs rounded-xs"
+        >
+          <CreditCard className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">Order PVC (₹{PVC_CARD_PRICE})</span>
+        </Link>
+
+        <Link
+          href={kagazId ? `/p/${kagazId}` : "#"}
+          aria-disabled={!kagazId}
+          onClick={(e) => {
+            if (!kagazId) {
+              e.preventDefault();
+              showNotice("No SutraNet ID available for the public page.");
+            }
+          }}
+          className={`flex items-center justify-center gap-1.5 border py-2.5 px-3 text-[11px] font-mono font-bold uppercase transition-colors shadow-xs rounded-xs ${
+            kagazId
+              ? "border-emerald-600 bg-emerald-50/70 hover:bg-emerald-600 text-emerald-900 hover:text-white"
+              : "border-neutral-200 bg-neutral-100 text-neutral-400 pointer-events-none"
+          }`}
         >
           <ExternalLink className="h-3.5 w-3.5 shrink-0" />
           <span className="truncate">Public Page</span>
         </Link>
       </div>
+
+      {/* 🔔 Status hint explaining why card download is locked */}
+      {missingReason && (
+        <div className="mt-2.5 w-full max-w-95 sm:max-w-110 px-2 sm:px-0">
+          <p className="text-[11px] font-mono text-amber-900 bg-amber-50 border border-amber-200/90 px-3 py-2 rounded-xs flex items-center gap-2">
+            <Info className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+            <span>{missingReason}</span>
+          </p>
+        </div>
+      )}
+
+      {downloadNotice && (
+        <p className="mt-2 text-[11px] font-mono text-neutral-800 bg-neutral-100 border border-neutral-300 px-3 py-1.5 rounded-xs text-center max-w-110">
+          {downloadNotice}
+        </p>
+      )}
+
       <IndividualPrivacyModal
         isOpen={isPrivacyOpen}
         onClose={() => setIsPrivacyOpen(false)}
