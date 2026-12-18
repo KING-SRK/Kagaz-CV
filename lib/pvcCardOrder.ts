@@ -365,3 +365,61 @@ export async function cancelPvcOrder(
     return { ok: false, error: "Could not cancel order right now." };
   }
 }
+
+/**
+ * অ্যাডমিন ভিউয়ের জন্য pvc_card_orders টেবিল থেকে সব অর্ডার আনে
+ */
+export async function getAllPvcOrders(): Promise<{
+  data: PvcOrderRecord[];
+  error?: string;
+}> {
+  try {
+    const { data, error } = await supabase
+      .from(ORDERS_TABLE)
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.error("Failed to fetch PVC orders:", error);
+      return { data: [], error: "Could not load PVC card orders." };
+    }
+
+    const mapped = Array.isArray(data)
+      ? data.map((row) => mapDbRowToOrder(row as Record<string, unknown>))
+      : [];
+
+    return { data: mapped };
+  } catch (err) {
+    console.error("Unexpected error fetching PVC orders:", err);
+    return { data: [], error: "Could not load PVC card orders." };
+  }
+}
+
+/**
+ * অ্যাডমিন থেকে অর্ডারের স্ট্যাটাস ('Order Placed' বা 'Cancelled') আপডেট করে
+ */
+export async function updatePvcOrderStatus(
+  orderId: string,
+  status: "Order Placed" | "Cancelled",
+): Promise<{ ok: boolean; error?: string }> {
+  if (!orderId) {
+    return { ok: false, error: "Order ID is missing." };
+  }
+
+  try {
+    const { error } = await supabase
+      .from(ORDERS_TABLE)
+      .update({ status })
+      .eq("order_id", orderId);
+
+    if (error) {
+      console.error("Failed to update PVC order status:", error);
+      return { ok: false, error: "Could not update order status." };
+    }
+
+    return { ok: true };
+  } catch (err) {
+    console.error("Unexpected error updating PVC order status:", err);
+    return { ok: false, error: "Could not update order status." };
+  }
+}

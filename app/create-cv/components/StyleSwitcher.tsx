@@ -1,7 +1,7 @@
 // app/create-cv/components/StyleSwitcher.tsx
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { Download, Check, Sparkles } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { CvData, CvTemplateType, EMPTY_CV_DATA } from "../types";
@@ -148,38 +148,55 @@ function RealTemplateThumbnail({
 
 type TemplateCounts = Record<string, number>;
 
+let cachedCounts: TemplateCounts | null = null;
+
 export default function StyleSwitcher({
   value,
   onChange,
   refreshKey = 0,
   previewData,
 }: Props) {
-  const [counts, setCounts] = useState<TemplateCounts>({});
+  const [counts, setCounts] = useState<TemplateCounts>(cachedCounts ?? {});
+  const [isLoaded, setIsLoaded] = useState<boolean>(cachedCounts !== null);
   const [activeFilter, setActiveFilter] = useState<FilterCategory>("all");
+  const prevRefreshKeyRef = useRef<number>(refreshKey);
 
-  useEffect(() => {
-    let isMounted = true;
+  const fetchStats = useCallback(async () => {
+    const { data, error } = await supabase.rpc("get_cv_download_stats");
+    if (error || !Array.isArray(data)) return;
 
-    async function fetchStats() {
-      const { data, error } = await supabase.rpc("get_cv_download_stats");
-      if (!isMounted || error || !Array.isArray(data)) return;
-
-      const updated: TemplateCounts = {};
-      for (const row of data) {
-        if (row.template) {
-          updated[row.template] = Number(row.download_count) || 0;
-        }
+    const updated: TemplateCounts = {};
+    for (const row of data) {
+      if (row.template) {
+        updated[row.template] = Number(row.download_count) || 0;
       }
-
-      setCounts(updated);
     }
 
-    fetchStats();
+    cachedCounts = updated;
+    setCounts(updated);
+    setIsLoaded(true);
+  }, []);
 
-    return () => {
-      isMounted = false;
-    };
-  }, [refreshKey]);
+  useEffect(() => {
+    const isRefreshIncrement = refreshKey > prevRefreshKeyRef.current;
+    prevRefreshKeyRef.current = refreshKey;
+
+    const timer = setTimeout(() => {
+      if (isRefreshIncrement) {
+        setCounts((prev) => {
+          const next = {
+            ...prev,
+            [value]: (prev[value] ?? 0) + 1,
+          };
+          cachedCounts = next;
+          return next;
+        });
+      }
+      void fetchStats();
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [refreshKey, value, fetchStats]);
 
   const totalDownloads = Object.values(counts).reduce((acc, n) => acc + n, 0);
 
@@ -202,12 +219,10 @@ export default function StyleSwitcher({
           </span>
         </div>
 
-        {totalDownloads > 0 && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-neutral-100 border border-neutral-200 rounded-xs text-[10px] font-mono text-neutral-700">
-            <Download className="h-2.5 w-2.5 text-emerald-600" />
-            <span>{totalDownloads} Downloads</span>
-          </span>
-        )}
+        <span className="inline-flex items-center justify-center gap-1 min-w-23 h-5.5 px-2 py-0.5 bg-neutral-100 border border-neutral-200 rounded-xs text-[10px] font-mono text-neutral-700 shrink-0">
+          <Download className="h-2.5 w-2.5 text-emerald-600 shrink-0" />
+          <span>{isLoaded ? `${totalDownloads} Downloads` : "..."}</span>
+        </span>
       </div>
 
       {/* স্লিম ক্যাটাগরি ফিল্টার বার */}

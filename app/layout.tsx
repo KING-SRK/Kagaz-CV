@@ -3,7 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Suspense } from "react";
 import Navbar from "@/components/common/Navbar";
-import Footer from "@/components/common/Footer";
+import ConditionalFooter from "@/components/common/ConditionalFooter";
 import AnalyticsTracker from "@/components/AnalyticsTracker";
 import CookieBanner from "@/components/CookieBanner";
 import TrackingScripts from "@/components/TrackingScripts";
@@ -166,7 +166,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Navbar />
         </Suspense>
         <main className="flex-1">{children}</main>
-        <Footer />
+        <ConditionalFooter />
 
         {/* 🍪 Consent-based Google Analytics & Meta Pixel */}
         <TrackingScripts />

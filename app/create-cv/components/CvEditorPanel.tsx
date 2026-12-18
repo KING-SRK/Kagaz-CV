@@ -47,6 +47,10 @@ const CHAR_LIMITS = {
   declarationText: 180,
 };
 
+function RequiredStar() {
+  return <span className="text-red-500 font-bold">*</span>;
+}
+
 function HardLimitHint({ current, max }: { current: number; max: number }) {
   const isMaxed = current >= max;
 
@@ -225,65 +229,105 @@ export default function CvEditorPanel({ cvData, setCvData }: Props) {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <input
-            type="text"
-            maxLength={50}
-            placeholder="Full Name *"
-            value={cvData.fullName}
-            onChange={(e) =>
-              setCvData({ ...cvData, fullName: e.target.value.slice(0, 50) })
-            }
-            className="w-full min-w-0 border border-neutral-300 px-3 py-2 text-xs rounded-xs focus:outline-none focus:border-neutral-900"
-          />
-          <input
-            type="text"
-            maxLength={60}
-            placeholder="Professional Title"
-            value={cvData.title}
-            onChange={(e) =>
-              setCvData({ ...cvData, title: e.target.value.slice(0, 60) })
-            }
-            className="w-full min-w-0 border border-neutral-300 px-3 py-2 text-xs rounded-xs focus:outline-none focus:border-neutral-900"
-          />
-          <input
-            type="email"
-            maxLength={60}
-            placeholder="Email Address"
-            value={cvData.email}
-            onChange={(e) =>
-              setCvData({ ...cvData, email: e.target.value.slice(0, 60) })
-            }
-            className="w-full min-w-0 border border-neutral-300 px-3 py-2 text-xs rounded-xs focus:outline-none focus:border-neutral-900"
-          />
-          <input
-            type="text"
-            maxLength={25}
-            placeholder="Phone Number"
-            value={cvData.phone}
-            onChange={(e) =>
-              setCvData({ ...cvData, phone: e.target.value.slice(0, 25) })
-            }
-            className="w-full min-w-0 border border-neutral-300 px-3 py-2 text-xs rounded-xs focus:outline-none focus:border-neutral-900"
-          />
-          <input
-            type="text"
-            maxLength={60}
-            placeholder="Location (City, State)"
-            value={cvData.location}
-            onChange={(e) =>
-              setCvData({ ...cvData, location: e.target.value.slice(0, 60) })
-            }
-            className="w-full min-w-0 sm:col-span-2 border border-neutral-300 px-3 py-2 text-xs rounded-xs focus:outline-none focus:border-neutral-900"
-          />
+          <div className="space-y-1">
+            <label className="block text-[10px] font-mono uppercase text-neutral-600">
+              Full Name <RequiredStar />
+            </label>
+            <input
+              type="text"
+              required
+              maxLength={50}
+              placeholder="Full Name"
+              value={cvData.fullName}
+              onChange={(e) =>
+                setCvData({ ...cvData, fullName: e.target.value.slice(0, 50) })
+              }
+              className="w-full min-w-0 border border-neutral-300 px-3 py-2 text-xs rounded-xs focus:outline-none focus:border-neutral-900"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="block text-[10px] font-mono uppercase text-neutral-600">
+              Professional Title
+            </label>
+            <input
+              type="text"
+              maxLength={60}
+              placeholder="Professional Title"
+              value={cvData.title}
+              onChange={(e) =>
+                setCvData({ ...cvData, title: e.target.value.slice(0, 60) })
+              }
+              className="w-full min-w-0 border border-neutral-300 px-3 py-2 text-xs rounded-xs focus:outline-none focus:border-neutral-900"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="block text-[10px] font-mono uppercase text-neutral-600">
+              Email Address <RequiredStar />
+            </label>
+            <input
+              type="email"
+              required
+              maxLength={60}
+              placeholder="Email Address"
+              value={cvData.email}
+              onChange={(e) =>
+                setCvData({ ...cvData, email: e.target.value.slice(0, 60) })
+              }
+              className="w-full min-w-0 border border-neutral-300 px-3 py-2 text-xs rounded-xs focus:outline-none focus:border-neutral-900"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="block text-[10px] font-mono uppercase text-neutral-600">
+              Phone Number <RequiredStar />
+            </label>
+            <input
+              type="text"
+              required
+              maxLength={25}
+              placeholder="Phone Number"
+              value={cvData.phone}
+              onChange={(e) =>
+                setCvData({ ...cvData, phone: e.target.value.slice(0, 25) })
+              }
+              className="w-full min-w-0 border border-neutral-300 px-3 py-2 text-xs rounded-xs focus:outline-none focus:border-neutral-900"
+            />
+          </div>
+
+          <div className="space-y-1 sm:col-span-2">
+            <label className="block text-[10px] font-mono uppercase text-neutral-600">
+              Location (City, State) <RequiredStar />
+            </label>
+            <input
+              type="text"
+              required
+              maxLength={60}
+              placeholder="Location (City, State)"
+              value={cvData.location}
+              onChange={(e) =>
+                setCvData({ ...cvData, location: e.target.value.slice(0, 60) })
+              }
+              className="w-full min-w-0 border border-neutral-300 px-3 py-2 text-xs rounded-xs focus:outline-none focus:border-neutral-900"
+            />
+          </div>
         </div>
       </div>
 
       {/* ২. PROFESSIONAL SUMMARY */}
       <div className="bg-white border border-neutral-300 p-3.5 sm:p-4 rounded-xs space-y-2.5">
-        <SectionHeader title="2. Professional Summary" />
+        <SectionHeader
+          title={
+            <>
+              2. Professional Summary <RequiredStar />
+            </>
+          }
+        />
         <div className="space-y-1">
           <textarea
             rows={3}
+            required
             maxLength={CHAR_LIMITS.summary}
             placeholder="Write a concise summary about your background..."
             value={cvData.summary}
@@ -302,10 +346,119 @@ export default function CvEditorPanel({ cvData, setCvData }: Props) {
         </div>
       </div>
 
-      {/* ৩. WORK EXPERIENCE */}
+      {/* ৩. EDUCATION */}
+      <div className="bg-white border border-neutral-300 p-3.5 sm:p-4 rounded-xs space-y-3">
+        <SectionHeader
+          title={
+            <>
+              3. Education <RequiredStar />
+            </>
+          }
+        />
+        <div className="space-y-3">
+          {cvData.education.map((edu, idx) => (
+            <div
+              key={edu.id}
+              className="p-3 bg-neutral-50 border border-neutral-200 rounded-xs space-y-2 relative"
+            >
+              <button
+                type="button"
+                onClick={() =>
+                  setCvData({
+                    ...cvData,
+                    education: cvData.education.filter((_, i) => i !== idx),
+                  })
+                }
+                className="absolute top-2.5 right-2.5 p-1 text-neutral-400 hover:text-red-600 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pr-6">
+                <input
+                  type="text"
+                  required={idx === 0}
+                  maxLength={60}
+                  placeholder={
+                    idx === 0 ? "Degree / Class *" : "Degree / Class"
+                  }
+                  value={edu.degree}
+                  onChange={(e) => {
+                    const updated = [...cvData.education];
+                    updated[idx].degree = e.target.value.slice(0, 60);
+                    setCvData({ ...cvData, education: updated });
+                  }}
+                  className="w-full min-w-0 border border-neutral-300 bg-white px-2.5 py-1.5 text-xs rounded-xs"
+                />
+                <input
+                  type="text"
+                  required={idx === 0}
+                  maxLength={70}
+                  placeholder={
+                    idx === 0 ? "School / College *" : "School / College"
+                  }
+                  value={edu.institution}
+                  onChange={(e) => {
+                    const updated = [...cvData.education];
+                    updated[idx].institution = e.target.value.slice(0, 70);
+                    setCvData({ ...cvData, education: updated });
+                  }}
+                  className="w-full min-w-0 border border-neutral-300 bg-white px-2.5 py-1.5 text-xs rounded-xs"
+                />
+                <input
+                  type="text"
+                  maxLength={15}
+                  placeholder="Start Year"
+                  value={edu.startYear}
+                  onChange={(e) => {
+                    const updated = [...cvData.education];
+                    updated[idx].startYear = e.target.value.slice(0, 15);
+                    setCvData({ ...cvData, education: updated });
+                  }}
+                  className="w-full min-w-0 border border-neutral-300 bg-white px-2.5 py-1.5 text-xs rounded-xs"
+                />
+                <input
+                  type="text"
+                  maxLength={15}
+                  placeholder="End Year"
+                  value={edu.endYear}
+                  onChange={(e) => {
+                    const updated = [...cvData.education];
+                    updated[idx].endYear = e.target.value.slice(0, 15);
+                    setCvData({ ...cvData, education: updated });
+                  }}
+                  className="w-full min-w-0 border border-neutral-300 bg-white px-2.5 py-1.5 text-xs rounded-xs"
+                />
+              </div>
+            </div>
+          ))}
+          <AddBtn
+            label="Add Education"
+            currentCount={cvData.education.length}
+            maxLimit={SECTION_LIMITS.education}
+            onClick={() => {
+              if (cvData.education.length >= SECTION_LIMITS.education) return;
+              setCvData({
+                ...cvData,
+                education: [
+                  ...cvData.education,
+                  {
+                    id: `edu-${Date.now()}`,
+                    degree: "",
+                    institution: "",
+                    startYear: "",
+                    endYear: "",
+                  },
+                ],
+              });
+            }}
+          />
+        </div>
+      </div>
+
+      {/* ৪. WORK EXPERIENCE */}
       <div className="bg-white border border-neutral-300 p-3.5 sm:p-4 rounded-xs space-y-3">
         <SectionToggle
-          title="3. Work Experience"
+          title="4. Work Experience"
           isOn={cvData.visibility.experience}
           onToggle={() => toggleVisibility("experience")}
         />
@@ -433,10 +586,10 @@ export default function CvEditorPanel({ cvData, setCvData }: Props) {
         )}
       </div>
 
-      {/* ৪. KEY PROJECTS */}
+      {/* ৫. KEY PROJECTS */}
       <div className="bg-white border border-neutral-300 p-3.5 sm:p-4 rounded-xs space-y-3">
         <SectionToggle
-          title="4. Key Projects"
+          title="5. Key Projects"
           isOn={cvData.visibility.projects}
           onToggle={() => toggleVisibility("projects")}
         />
@@ -532,107 +685,14 @@ export default function CvEditorPanel({ cvData, setCvData }: Props) {
         )}
       </div>
 
-      {/* ৫. EDUCATION */}
-      <div className="bg-white border border-neutral-300 p-3.5 sm:p-4 rounded-xs space-y-3">
-        <SectionHeader title="5. Education" />
-        <div className="space-y-3">
-          {cvData.education.map((edu, idx) => (
-            <div
-              key={edu.id}
-              className="p-3 bg-neutral-50 border border-neutral-200 rounded-xs space-y-2 relative"
-            >
-              <button
-                type="button"
-                onClick={() =>
-                  setCvData({
-                    ...cvData,
-                    education: cvData.education.filter((_, i) => i !== idx),
-                  })
-                }
-                className="absolute top-2.5 right-2.5 p-1 text-neutral-400 hover:text-red-600 cursor-pointer"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pr-6">
-                <input
-                  type="text"
-                  maxLength={60}
-                  placeholder="Degree / Class"
-                  value={edu.degree}
-                  onChange={(e) => {
-                    const updated = [...cvData.education];
-                    updated[idx].degree = e.target.value.slice(0, 60);
-                    setCvData({ ...cvData, education: updated });
-                  }}
-                  className="w-full min-w-0 border border-neutral-300 bg-white px-2.5 py-1.5 text-xs rounded-xs"
-                />
-                <input
-                  type="text"
-                  maxLength={70}
-                  placeholder="School / College"
-                  value={edu.institution}
-                  onChange={(e) => {
-                    const updated = [...cvData.education];
-                    updated[idx].institution = e.target.value.slice(0, 70);
-                    setCvData({ ...cvData, education: updated });
-                  }}
-                  className="w-full min-w-0 border border-neutral-300 bg-white px-2.5 py-1.5 text-xs rounded-xs"
-                />
-                <input
-                  type="text"
-                  maxLength={15}
-                  placeholder="Start Year"
-                  value={edu.startYear}
-                  onChange={(e) => {
-                    const updated = [...cvData.education];
-                    updated[idx].startYear = e.target.value.slice(0, 15);
-                    setCvData({ ...cvData, education: updated });
-                  }}
-                  className="w-full min-w-0 border border-neutral-300 bg-white px-2.5 py-1.5 text-xs rounded-xs"
-                />
-                <input
-                  type="text"
-                  maxLength={15}
-                  placeholder="End Year"
-                  value={edu.endYear}
-                  onChange={(e) => {
-                    const updated = [...cvData.education];
-                    updated[idx].endYear = e.target.value.slice(0, 15);
-                    setCvData({ ...cvData, education: updated });
-                  }}
-                  className="w-full min-w-0 border border-neutral-300 bg-white px-2.5 py-1.5 text-xs rounded-xs"
-                />
-              </div>
-            </div>
-          ))}
-          <AddBtn
-            label="Add Education"
-            currentCount={cvData.education.length}
-            maxLimit={SECTION_LIMITS.education}
-            onClick={() => {
-              if (cvData.education.length >= SECTION_LIMITS.education) return;
-              setCvData({
-                ...cvData,
-                education: [
-                  ...cvData.education,
-                  {
-                    id: `edu-${Date.now()}`,
-                    degree: "",
-                    institution: "",
-                    startYear: "",
-                    endYear: "",
-                  },
-                ],
-              });
-            }}
-          />
-        </div>
-      </div>
-
       {/* ৬. CORE SKILLS */}
       <div className="bg-white border border-neutral-300 p-3.5 sm:p-4 rounded-xs">
         <TagManager
-          title="6. Core Skills"
+          title={
+            <>
+              6. Core Skills <RequiredStar />
+            </>
+          }
           placeholder="Add skill & press Enter"
           items={cvData.skills}
           maxLimit={SECTION_LIMITS.skills}
@@ -1462,7 +1522,7 @@ export default function CvEditorPanel({ cvData, setCvData }: Props) {
 
 // --- ছোট হেল্পার কম্পোনেন্টগুলো ---
 
-function SectionHeader({ title }: { title: string }) {
+function SectionHeader({ title }: { title: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-2 border-b border-neutral-200 pb-2">
       <h2 className="text-[11px] sm:text-xs font-mono font-bold uppercase tracking-wider text-neutral-900 truncate">
@@ -1477,7 +1537,7 @@ function SectionToggle({
   isOn,
   onToggle,
 }: {
-  title: string;
+  title: React.ReactNode;
   isOn: boolean;
   onToggle: () => void;
 }) {
@@ -1589,7 +1649,7 @@ function TagManager({
   onAdd,
   onRemove,
 }: {
-  title: string;
+  title: React.ReactNode;
   placeholder: string;
   isOn?: boolean;
   onToggle?: () => void;

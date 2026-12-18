@@ -75,6 +75,7 @@ export default function AuthCallbackPage() {
 
   const [verifyPin, setVerifyPin] = useState<string[]>(["", "", "", ""]);
   const [verifying, setVerifying] = useState(false);
+  const [pinShakeKey, setPinShakeKey] = useState(0);
 
   const [pin, setPin] = useState<string[]>(["", "", "", ""]);
   const [confirmPin, setConfirmPin] = useState<string[]>(["", "", "", ""]);
@@ -90,6 +91,7 @@ export default function AuthCallbackPage() {
   ) => {
     setSelectedRole(role);
     setError("");
+    setPinShakeKey(0);
 
     if (account.pin_hash) {
       setActiveAccount(account);
@@ -200,6 +202,7 @@ export default function AuthCallbackPage() {
 
     if (verifyPin.some((d) => d === "")) {
       setError("Please enter your complete 4-digit PIN.");
+      setPinShakeKey((prev) => prev + 1);
       return;
     }
 
@@ -212,6 +215,7 @@ export default function AuthCallbackPage() {
 
       if (!isMatch) {
         setError("Incorrect PIN. Please try again.");
+        setPinShakeKey((prev) => prev + 1);
         setVerifyPin(["", "", "", ""]);
         setVerifying(false);
         return;
@@ -228,9 +232,24 @@ export default function AuthCallbackPage() {
     } catch (err) {
       console.error("PIN verification failed:", err);
       setError("Verification failed. Please try again.");
+      setPinShakeKey((prev) => prev + 1);
       setVerifying(false);
     }
   };
+
+  useEffect(() => {
+    if (
+      step === "verify-pin" &&
+      verifyPin.every((d) => d !== "") &&
+      !verifying
+    ) {
+      const timer = setTimeout(() => {
+        void handleVerifyExistingPin();
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [verifyPin, step, verifying]);
 
   const handleNextToConfirm = () => {
     if (pin.some((d) => d === "")) {
@@ -391,6 +410,31 @@ export default function AuthCallbackPage() {
         {/* ==================== VERIFY PIN (GOOGLE 2FA) ==================== */}
         {step === "verify-pin" && googleUser && activeAccount && (
           <div className="space-y-6">
+            <style jsx>{`
+              @keyframes pin-shake {
+                0%,
+                100% {
+                  transform: translateX(0);
+                }
+                20% {
+                  transform: translateX(-6px);
+                }
+                40% {
+                  transform: translateX(6px);
+                }
+                60% {
+                  transform: translateX(-4px);
+                }
+                80% {
+                  transform: translateX(4px);
+                }
+              }
+              .animate-pin-shake {
+                animation: pin-shake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97)
+                  both;
+              }
+            `}</style>
+
             <div className="space-y-1">
               <span className="text-[10px] font-mono uppercase tracking-widest text-emerald-600 flex items-center gap-1">
                 <Lock className="h-3.5 w-3.5" /> 2-Step Verification •{" "}
@@ -405,13 +449,20 @@ export default function AuthCallbackPage() {
               </p>
             </div>
 
-            <PinInput pin={verifyPin} setPin={setVerifyPin} />
+            <div
+              key={pinShakeKey}
+              className={
+                pinShakeKey > 0 ? "animate-pin-shake space-y-3" : "space-y-3"
+              }
+            >
+              <PinInput pin={verifyPin} setPin={setVerifyPin} />
 
-            {error && (
-              <p className="text-center text-xs text-red-600 font-mono">
-                {error}
-              </p>
-            )}
+              {error && (
+                <p className="text-center text-xs text-red-600 font-mono">
+                  {error}
+                </p>
+              )}
+            </div>
 
             <div className="flex gap-2">
               {foundInd && foundOrg && (

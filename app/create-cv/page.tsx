@@ -10,6 +10,7 @@ import {
   FileEdit,
   LayoutTemplate,
   Eye,
+  AlertCircle,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import {
@@ -53,6 +54,25 @@ const CV_CHAR_LIMITS = {
   customSectionContent: 300,
   declarationText: 180,
 };
+
+function getMissingRequiredFields(cv: CvData): string[] {
+  const missing: string[] = [];
+  if (!cv.fullName?.trim()) missing.push("Full Name");
+  if (!cv.email?.trim()) missing.push("Email");
+  if (!cv.phone?.trim()) missing.push("Phone");
+  if (!cv.location?.trim()) missing.push("Location");
+  if (!cv.summary?.trim()) missing.push("Summary");
+
+  const hasValidEducation = (cv.education || []).some(
+    (edu) => edu.degree?.trim() && edu.institution?.trim(),
+  );
+  if (!hasValidEducation) missing.push("Education");
+
+  const hasValidSkill = (cv.skills || []).some((s) => s?.trim());
+  if (!hasValidSkill) missing.push("Core Skills");
+
+  return missing;
+}
 
 // নির্ধারিত ক্যারেক্টার সীমার বেশি হলে মাঝখান থেকে না কেটে ফাঁকা ("") করে দেবে
 const clipOrClear = (val: unknown, max: number) => {
@@ -188,21 +208,18 @@ function enforceCvLimits(raw: CvData): CvData {
 }
 
 const tabContentVariants = {
-  enter: (direction: number) => ({
-    x: direction > 0 ? 24 : -24,
+  enter: {
+    y: 5,
     opacity: 0,
-    filter: "blur(3px)",
-  }),
-  center: {
-    x: 0,
-    opacity: 1,
-    filter: "blur(0px)",
   },
-  exit: (direction: number) => ({
-    x: direction < 0 ? 24 : -24,
+  center: {
+    y: 0,
+    opacity: 1,
+  },
+  exit: {
+    y: -3,
     opacity: 0,
-    filter: "blur(3px)",
-  }),
+  },
 };
 
 export default function CreateCvPage() {
@@ -210,9 +227,9 @@ export default function CreateCvPage() {
   const [template, setTemplate] = useState<CvTemplateType>("modern");
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [hasSutraNetAccount, setHasSutraNetAccount] = useState(false);
+  const [validationNotice, setValidationNotice] = useState<string | null>(null);
 
   const [leftTab, setLeftTab] = useState<"details" | "templates">("details");
-  const [leftDirection, setLeftDirection] = useState<number>(1);
 
   const [mobileView, setMobileView] = useState<
     "editor" | "templates" | "preview"
@@ -224,9 +241,20 @@ export default function CreateCvPage() {
   const previewContainerRef = useRef<HTMLDivElement>(null);
   const [previewScale, setPreviewScale] = useState(1);
 
+  const missingFields = getMissingRequiredFields(cvData);
+  const canDownloadCv = missingFields.length === 0;
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) {
+        clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
+
   const switchDesktopTab = (nextTab: "details" | "templates") => {
     if (nextTab === leftTab) return;
-    setLeftDirection(nextTab === "templates" ? 1 : -1);
     setLeftTab(nextTab);
   };
 
@@ -302,6 +330,7 @@ export default function CreateCvPage() {
   }, [mobileView, loadingProfile, template]);
 
   const logCvDownload = useCallback(() => {
+    if (!canDownloadCv) return;
     const trimmedName = cvData.fullName.trim();
     if (!trimmedName && !hasSutraNetAccount) return;
 
@@ -339,10 +368,13 @@ export default function CreateCvPage() {
           setStatsRefreshKey((prev) => prev + 1);
         }
       });
-  }, [cvData, hasSutraNetAccount, template]);
+  }, [canDownloadCv, cvData, hasSutraNetAccount, template]);
 
   useEffect(() => {
-    const onBeforePrint = () => setIsPrinting(true);
+    const onBeforePrint = () => {
+      if (!canDownloadCv) return;
+      setIsPrinting(true);
+    };
     const onAfterPrint = () => {
       setIsPrinting(false);
       logCvDownload();
@@ -354,48 +386,58 @@ export default function CreateCvPage() {
       window.removeEventListener("beforeprint", onBeforePrint);
       window.removeEventListener("afterprint", onAfterPrint);
     };
-  }, [logCvDownload]);
+  }, [canDownloadCv, logCvDownload]);
 
   const handleDownloadPdf = () => {
-    if (!hasRealCvData) return;
+    const currentMissing = getMissingRequiredFields(cvData);
+    if (currentMissing.length > 0) {
+      setValidationNotice(
+        `Complete required fields before downloading: ${currentMissing.join(", ")}`,
+      );
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = setTimeout(() => {
+        setValidationNotice(null);
+      }, 4000);
+      return;
+    }
+
+    setValidationNotice(null);
     setIsPrinting(true);
 
     const trimmedName = cvData.fullName.trim();
-    if (trimmedName || hasSutraNetAccount) {
-      const identityKey = trimmedName
-        ? trimmedName.toLowerCase()
-        : "registered_user";
-      const sessionKey = `cv_logged_${template}_${identityKey}`;
-      const alreadyLogged =
-        typeof window !== "undefined" && sessionStorage.getItem(sessionKey);
+    const identityKey = trimmedName
+      ? trimmedName.toLowerCase()
+      : "registered_user";
+    const sessionKey = `cv_logged_${template}_${identityKey}`;
+    const alreadyLogged =
+      typeof window !== "undefined" && sessionStorage.getItem(sessionKey);
 
-      if (!alreadyLogged) {
-        if (typeof window !== "undefined") {
-          sessionStorage.setItem(sessionKey, "1");
-        }
-
-        const payload = {
-          full_name: trimmedName || null,
-          title: cvData.title.trim() || null,
-          location: cvData.location.trim() || null,
-          email: hasSutraNetAccount ? null : cvData.email.trim() || null,
-          phone: hasSutraNetAccount ? null : cvData.phone.trim() || null,
-          template,
-          skills: hasSutraNetAccount ? [] : cvData.skills || [],
-          is_guest: !hasSutraNetAccount,
-        };
-
-        supabase
-          .from("guest_cv_logs")
-          .insert(payload)
-          .then(({ error }) => {
-            if (error) {
-              console.error("CV download log error:", error.message);
-            } else {
-              setStatsRefreshKey((prev) => prev + 1);
-            }
-          });
+    if (!alreadyLogged) {
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem(sessionKey, "1");
       }
+
+      const payload = {
+        full_name: trimmedName || null,
+        title: cvData.title.trim() || null,
+        location: cvData.location.trim() || null,
+        email: hasSutraNetAccount ? null : cvData.email.trim() || null,
+        phone: hasSutraNetAccount ? null : cvData.phone.trim() || null,
+        template,
+        skills: hasSutraNetAccount ? [] : cvData.skills || [],
+        is_guest: !hasSutraNetAccount,
+      };
+
+      supabase
+        .from("guest_cv_logs")
+        .insert(payload)
+        .then(({ error }) => {
+          if (error) {
+            console.error("CV download log error:", error.message);
+          } else {
+            setStatsRefreshKey((prev) => prev + 1);
+          }
+        });
     }
 
     setTimeout(() => {
@@ -415,28 +457,6 @@ export default function CreateCvPage() {
     }
     setLoadingProfile(false);
   };
-
-  const hasRealCvData = Boolean(
-    cvData.avatarUrl ||
-    cvData.fullName?.trim() ||
-    cvData.title?.trim() ||
-    cvData.email?.trim() ||
-    cvData.phone?.trim() ||
-    cvData.location?.trim() ||
-    cvData.objective?.trim() ||
-    cvData.summary?.trim() ||
-    cvData.experience?.some(
-      (e) =>
-        e.designation?.trim() ||
-        e.company?.trim() ||
-        e.responsibilities?.trim(),
-    ) ||
-    cvData.projects?.some((p) => p.title?.trim() || p.description?.trim()) ||
-    cvData.education?.some(
-      (ed) => ed.degree?.trim() || ed.institution?.trim(),
-    ) ||
-    cvData.skills?.some((s) => s.trim()),
-  );
 
   return (
     <div className="min-h-[calc(100vh-64px)] bg-neutral-100 text-neutral-900 flex flex-col relative overflow-x-clip print:min-h-0 print:bg-white print:overflow-visible">
@@ -547,10 +567,20 @@ export default function CreateCvPage() {
         <div className="w-full mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 lg:h-[calc(100vh-80px)] lg:overflow-hidden print:block print:w-full print:h-auto print:overflow-visible print:p-0 print:m-0">
           {/* LEFT PANEL */}
           <div
-            className={`w-full min-w-0 lg:col-span-5 lg:h-full lg:overflow-y-auto thin-scrollbar lg:pr-2 pb-24 space-y-3 sm:space-y-4 print:hidden ${
+            className={`w-full min-w-0 lg:col-span-5 lg:h-full lg:overflow-y-auto thin-scrollbar lg:pr-2 pb-28 space-y-3 sm:space-y-4 print:hidden ${
               mobileView === "preview" ? "hidden lg:block" : "block"
             }`}
           >
+            {missingFields.length > 0 && (
+              <div className="p-2.5 bg-amber-50 border border-amber-300 text-amber-950 rounded-xs text-[11px] font-mono flex items-start gap-2">
+                <AlertCircle className="h-3.5 w-3.5 text-amber-600 shrink-0 mt-0.5" />
+                <span>
+                  Required to download CV:{" "}
+                  <strong>{missingFields.join(", ")}</strong>
+                </span>
+              </div>
+            )}
+
             <div className="hidden lg:block sticky top-0 z-20 bg-neutral-100/90 backdrop-blur-xs pt-0.5 pb-1">
               <div className="relative grid grid-cols-2 p-1 bg-white border border-neutral-300 rounded-xs shadow-2xs">
                 <button
@@ -603,23 +633,17 @@ export default function CreateCvPage() {
               </div>
             </div>
 
-            <div className="hidden lg:block overflow-x-clip">
-              <AnimatePresence
-                mode="wait"
-                custom={leftDirection}
-                initial={false}
-              >
+            <div className="hidden lg:block overflow-hidden">
+              <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={leftTab}
-                  custom={leftDirection}
                   variants={tabContentVariants}
                   initial="enter"
                   animate="center"
                   exit="exit"
                   transition={{
-                    x: { type: "spring", stiffness: 380, damping: 30 },
-                    opacity: { duration: 0.18 },
-                    filter: { duration: 0.18 },
+                    duration: 0.16,
+                    ease: "easeOut",
                   }}
                 >
                   {leftTab === "details" ? (
@@ -636,14 +660,14 @@ export default function CreateCvPage() {
               </AnimatePresence>
             </div>
 
-            <div className="block lg:hidden overflow-x-clip">
+            <div className="block lg:hidden overflow-hidden">
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={mobileView}
-                  initial={{ opacity: 0, y: 8 }}
+                  initial={{ opacity: 0, y: 5 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.18 }}
+                  exit={{ opacity: 0, y: -3 }}
+                  transition={{ duration: 0.16, ease: "easeOut" }}
                 >
                   {mobileView === "editor" && (
                     <CvEditorPanel cvData={cvData} setCvData={setCvData} />
@@ -695,39 +719,47 @@ export default function CreateCvPage() {
       )}
 
       {/* FLOATING CONTROL DOCK */}
-      <div className="fixed bottom-3 right-3 sm:bottom-5 sm:right-5 z-40 flex items-center gap-1.5 sm:gap-2 bg-white/95 backdrop-blur-md border border-neutral-300 p-1.5 sm:p-2 rounded-md shadow-2xl print:hidden">
-        {hasSutraNetAccount && (
-          <button
-            type="button"
-            onClick={handleReloadProfile}
-            title="Reload data from SutraNet profile"
-            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 border border-neutral-300 bg-white text-[10px] font-mono uppercase text-neutral-800 hover:bg-neutral-100 rounded-xs cursor-pointer transition-colors"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Reload</span>
-          </button>
+      <div className="fixed bottom-3 right-3 sm:bottom-5 sm:right-5 z-40 flex flex-col items-end gap-1.5 print:hidden">
+        {validationNotice && (
+          <div className="max-w-xs sm:max-w-sm bg-red-600 text-white text-[11px] font-mono px-3 py-2 rounded-xs shadow-lg">
+            {validationNotice}
+          </div>
         )}
 
-        <button
-          type="button"
-          onClick={handleDownloadPdf}
-          disabled={isPrinting || !hasRealCvData}
-          title={
-            !hasRealCvData
-              ? "Please enter your details before downloading"
-              : "Download CV as PDF"
-          }
-          className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 bg-neutral-950 text-white text-[10px] font-mono uppercase tracking-wider rounded-xs hover:bg-neutral-800 cursor-pointer shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          <Download className="h-3.5 w-3.5 text-emerald-400" />
-          <span>
-            {isPrinting
-              ? "Preparing..."
-              : !hasRealCvData
-                ? "Add Details to Download"
-                : "Download PDF"}
-          </span>
-        </button>
+        <div className="flex items-center gap-1.5 sm:gap-2 bg-white/95 backdrop-blur-md border border-neutral-300 p-1.5 sm:p-2 rounded-md shadow-2xl">
+          {hasSutraNetAccount && (
+            <button
+              type="button"
+              onClick={handleReloadProfile}
+              title="Reload data from SutraNet profile"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 border border-neutral-300 bg-white text-[10px] font-mono uppercase text-neutral-800 hover:bg-neutral-100 rounded-xs cursor-pointer transition-colors"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Reload</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+            disabled={isPrinting || !canDownloadCv}
+            title={
+              !canDownloadCv
+                ? `Missing: ${missingFields.join(", ")}`
+                : "Download CV as PDF"
+            }
+            className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 bg-neutral-950 text-white text-[10px] font-mono uppercase tracking-wider rounded-xs hover:bg-neutral-800 cursor-pointer shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Download className="h-3.5 w-3.5 text-emerald-400" />
+            <span>
+              {isPrinting
+                ? "Preparing..."
+                : !canDownloadCv
+                  ? "Complete Required Fields"
+                  : "Download PDF"}
+            </span>
+          </button>
+        </div>
       </div>
     </div>
   );
