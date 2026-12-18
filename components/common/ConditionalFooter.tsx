@@ -1,9 +1,10 @@
 "use client";
 
+import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import Footer from "./Footer";
 
-export default function ConditionalFooter() {
+function FooterContent() {
   const pathname = usePathname();
 
   if (pathname?.startsWith("/create-cv")) {
@@ -11,4 +12,12 @@ export default function ConditionalFooter() {
   }
 
   return <Footer />;
+}
+
+export default function ConditionalFooter() {
+  return (
+    <Suspense fallback={null}>
+      <FooterContent />
+    </Suspense>
+  );
 }
