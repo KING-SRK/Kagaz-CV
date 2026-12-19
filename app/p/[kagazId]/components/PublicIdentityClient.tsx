@@ -8,6 +8,9 @@ import {
   ShieldAlert,
   ArrowLeft,
   SlidersHorizontal,
+  Lock,
+  KeyRound,
+  ArrowRight,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import PublicIndividualView, {
@@ -22,10 +25,21 @@ import CompanyPrivacyModal from "@/app/dashboard/organization/components/Company
 
 type PublicIdentityClientProps = {
   kagazId?: string;
+  isCardLocked?: boolean;
 };
+
+function getSessionUnlocked(kagazId: string): boolean {
+  if (!kagazId || typeof window === "undefined") return false;
+  try {
+    return sessionStorage.getItem(`sutranet_card_unlocked_${kagazId}`) === "1";
+  } catch {
+    return false;
+  }
+}
 
 function PublicIdentityContent({
   kagazId: propKagazId,
+  isCardLocked: propIsCardLocked = false,
 }: PublicIdentityClientProps) {
   const params = useParams();
   const paramKagazId =
@@ -49,8 +63,17 @@ function PublicIdentityContent({
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
 
-  // একই মাউন্ট বা রেন্ডারে ডুপ্লিকেট RPC কল ঠেকানোর রেফ
+  // DB থেকে আসা লক স্টেট (না এলে propIsCardLocked fallback)
+  const [dbCardLocked, setDbCardLocked] = useState<boolean | null>(null);
+  const [unlockedKagazId, setUnlockedKagazId] = useState<string | null>(null);
+  const [pinInput, setPinInput] = useState("");
+  const [pinError, setPinError] = useState("");
+  const [verifyingPin, setVerifyingPin] = useState(false);
+
   const viewIncrementedForRef = useRef<string | null>(null);
+
+  const effectiveLocked = dbCardLocked ?? propIsCardLocked;
+  const isUnlocked = unlockedKagazId === kagazId || getSessionUnlocked(kagazId);
 
   useEffect(() => {
     if (!kagazId) return;
@@ -114,6 +137,10 @@ function PublicIdentityContent({
       if (!isMounted) return;
 
       if (indData) {
+        const locked = Boolean(
+          (indData as Record<string, unknown>).is_card_locked,
+        );
+        setDbCardLocked(locked);
         setEntityType("individual");
         setIndividualData(indData as PublicProfileData);
         setIsOwner(
@@ -123,7 +150,11 @@ function PublicIdentityContent({
           ),
         );
         setLoading(false);
-        void incrementViewsOnce(indData.kagaz_id || kagazId, "individual");
+
+        const alreadyUnlocked = getSessionUnlocked(kagazId);
+        if (!locked || alreadyUnlocked) {
+          void incrementViewsOnce(indData.kagaz_id || kagazId, "individual");
+        }
         return;
       }
 
@@ -146,6 +177,7 @@ function PublicIdentityContent({
 
         if (!isMounted) return;
 
+        setDbCardLocked(false);
         setEntityType("organization");
         setCompanyData(compData as PublicCompanyData);
         setCompanyJobs((jobsData as PublicJobItem[]) || []);
@@ -161,17 +193,57 @@ function PublicIdentityContent({
       }
 
       // ৩. কোনোটিই না পাওয়া গেলে
+      setDbCardLocked(false);
       setEntityType(null);
       setIsOwner(false);
       setLoading(false);
     }
 
-    loadPublicEntity();
+    void loadPublicEntity();
 
     return () => {
       isMounted = false;
     };
   }, [kagazId, refreshTrigger]);
+
+  const handleVerifyCardPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPinError("");
+
+    if (!/^\d{6}$/.test(pinInput.trim())) {
+      setPinError("Please enter a valid 6-digit Card PIN.");
+      return;
+    }
+
+    setVerifyingPin(true);
+    try {
+      const res = await fetch("/api/card-pin/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kagazId,
+          pin: pinInput.trim(),
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.unlocked) {
+        setPinError(data.error || "Incorrect 6-digit Card PIN.");
+        return;
+      }
+
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem(`sutranet_card_unlocked_${kagazId}`, "1");
+      }
+      setUnlockedKagazId(kagazId);
+      setPinInput("");
+      setRefreshTrigger((prev) => prev + 1);
+    } catch {
+      setPinError("Could not verify Card PIN right now. Please try again.");
+    } finally {
+      setVerifyingPin(false);
+    }
+  };
 
   const handleClosePrivacyModal = () => {
     setIsPrivacyOpen(false);
@@ -227,16 +299,83 @@ function PublicIdentityContent({
     );
   }
 
+  const shouldGateCard =
+    entityType === "individual" && effectiveLocked && !isUnlocked;
+
   return (
     <div className="min-h-[calc(100vh-64px)] bg-neutral-100 text-neutral-900 flex flex-col justify-between overflow-x-hidden">
       <main className="max-w-4xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-8">
         <div className="flex items-center justify-between mb-3 sm:mb-4">
           <span className="text-[9.5px] sm:text-[10px] font-mono uppercase tracking-widest text-neutral-600 bg-white px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xs border border-neutral-300 shadow-2xs">
-            ● Official Verified Public Record
+            {shouldGateCard
+              ? "🔒 Card Locked • PIN Required"
+              : "● Official Verified Public Record"}
           </span>
         </div>
 
-        {entityType === "individual" && individualData ? (
+        {shouldGateCard ? (
+          <div className="max-w-md mx-auto my-8 bg-white border border-neutral-300 rounded-sm p-6 sm:p-8 shadow-sm space-y-5">
+            <div className="h-12 w-12 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto">
+              <Lock className="h-5 w-5 text-amber-700" />
+            </div>
+
+            <div className="text-center space-y-1.5">
+              <p className="text-[10px] font-mono uppercase tracking-widest text-amber-700 flex items-center justify-center gap-1">
+                <KeyRound className="h-3.5 w-3.5" />
+                <span>6-Digit Card Access PIN</span>
+              </p>
+              <h1 className="text-lg sm:text-xl font-serif font-bold text-neutral-950">
+                Smart Card is Locked
+              </h1>
+              <p className="text-xs text-neutral-600 leading-relaxed">
+                This card (
+                <span className="font-mono font-semibold">{kagazId}</span>) is
+                protected. Enter the owner&apos;s 6-digit Card PIN to view the
+                public profile.
+              </p>
+            </div>
+
+            <form onSubmit={handleVerifyCardPin} className="space-y-3.5">
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                value={pinInput}
+                onChange={(e) => {
+                  setPinError("");
+                  setPinInput(e.target.value.replace(/\D/g, "").slice(0, 6));
+                }}
+                placeholder="••••••"
+                className="w-full border border-neutral-300 bg-neutral-50 px-4 py-3 text-center text-xl font-mono font-bold tracking-[0.45em] text-neutral-950 outline-none focus:border-neutral-950 focus:bg-white rounded-xs"
+              />
+
+              {pinError && (
+                <p className="text-center text-[11px] font-mono text-red-600 bg-red-50 border border-red-200 px-3 py-2 rounded-xs">
+                  {pinError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={verifyingPin || pinInput.length !== 6}
+                className="w-full inline-flex items-center justify-center gap-2 bg-neutral-950 text-white py-3 text-xs font-mono uppercase tracking-wider rounded-xs hover:bg-neutral-800 disabled:opacity-50 cursor-pointer transition-colors"
+              >
+                {verifyingPin ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Verifying PIN...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Unlock Card</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </>
+                )}
+              </button>
+            </form>
+          </div>
+        ) : entityType === "individual" && individualData ? (
           <PublicIndividualView profile={individualData} />
         ) : companyData ? (
           <PublicCompanyView company={companyData} openJobs={companyJobs} />
@@ -288,6 +427,7 @@ function PublicIdentityContent({
 
 export default function PublicIdentityClient({
   kagazId,
+  isCardLocked,
 }: PublicIdentityClientProps) {
   return (
     <Suspense
@@ -300,7 +440,7 @@ export default function PublicIdentityClient({
         </div>
       }
     >
-      <PublicIdentityContent kagazId={kagazId} />
+      <PublicIdentityContent kagazId={kagazId} isCardLocked={isCardLocked} />
     </Suspense>
   );
 }

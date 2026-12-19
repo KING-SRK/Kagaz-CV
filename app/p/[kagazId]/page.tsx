@@ -20,11 +20,25 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // ১. Individual প্রোফাইল চেক করা হচ্ছে
   const { data: indData } = await supabase
     .from("profiles")
-    .select("full_name, title, bio, avatar_url, city, state, kagaz_id")
+    .select(
+      "full_name, title, bio, avatar_url, city, state, kagaz_id, is_card_locked",
+    )
     .eq("kagaz_id", kagazId)
     .maybeSingle();
 
   if (indData && indData.full_name) {
+    if (indData.is_card_locked) {
+      return {
+        title: `Locked Card (${indData.kagaz_id})`,
+        description:
+          "This SutraNet smart card is currently locked. Enter the 6-digit Card PIN to view.",
+        robots: {
+          index: false,
+          follow: false,
+        },
+      };
+    }
+
     const locationText = [indData.city, indData.state]
       .filter(Boolean)
       .join(", ");
@@ -123,7 +137,18 @@ async function ResolvedPublicIdentity({ params }: Props) {
   const resolvedParams = await params;
   const kagazId = decodeURIComponent(resolvedParams.kagazId || "");
 
-  return <PublicIdentityClient kagazId={kagazId} />;
+  const { data: indLock } = await supabase
+    .from("profiles")
+    .select("is_card_locked")
+    .eq("kagaz_id", kagazId)
+    .maybeSingle();
+
+  return (
+    <PublicIdentityClient
+      kagazId={kagazId}
+      isCardLocked={Boolean(indLock?.is_card_locked)}
+    />
+  );
 }
 
 export default function PublicIdentityPage({ params }: Props) {

@@ -11,11 +11,23 @@ function createOtpSignature(email: string, otp: string, expiresAt: number) {
   return crypto.createHmac("sha256", SECRET).update(payload).digest("hex");
 }
 
+function createCardPinResetCookiePayload(email: string) {
+  const expiresAt = Date.now() + 5 * 60 * 1000;
+  const payload = `card-pin-reset:${email.toLowerCase().trim()}:${expiresAt}`;
+  const signature = crypto
+    .createHmac("sha256", SECRET)
+    .update(payload)
+    .digest("hex");
+
+  return JSON.stringify({ email, expiresAt, signature });
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
     const email = (body?.email || "").toString().trim().toLowerCase();
     const otp = (body?.otp || "").toString().trim();
+    const purpose = (body?.purpose || "").toString().trim();
 
     if (!email || !otp) {
       return NextResponse.json(
@@ -54,7 +66,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // ২. ৫ মিনিটের মেয়াদ শেষ হয়েছে কি না চেক করা
+    // ২. ৫ মিনিটের মেয়াদ শেষ হয়েছে কি না চেক করা
     if (Date.now() > parsed.expiresAt) {
       return NextResponse.json(
         { error: "Verification code has expired. Please request a new one." },
@@ -62,7 +74,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // ৩. ক্রিপ্টোগ্রাফিক সিগনেচার মিলিয়ে দেখা
+    // ৩. ক্রিপ্টোগ্রাফিক সিগনেচার মিলিয়ে দেখা
     const expectedSignature = createOtpSignature(email, otp, parsed.expiresAt);
     const isValid =
       expectedSignature.length === parsed.signature.length &&
@@ -78,7 +90,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // ভেরিফাই সফল হলে কুকি মুছে ফেলা
+    // ভেরিফাই সফল হলে OTP কুকি মুছে ফেলা
     const response = NextResponse.json({
       success: true,
       verified: true,
@@ -86,6 +98,22 @@ export async function POST(request: Request) {
     });
 
     response.cookies.delete("sutranet_otp_session");
+
+    // Card PIN রিসেটের জন্য short-lived httpOnly প্রমাণ কুকি সেট করা
+    if (purpose === "card-pin-reset") {
+      response.cookies.set(
+        "sutranet_card_pin_reset_verified",
+        createCardPinResetCookiePayload(email),
+        {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === "production",
+          sameSite: "lax",
+          maxAge: 300,
+          path: "/",
+        },
+      );
+    }
+
     return response;
   } catch (err) {
     console.error("Verify OTP route error:", err);

@@ -10,13 +10,14 @@ import {
   Loader2,
   CreditCard,
   Info,
+  Shield,
 } from "lucide-react";
 import { toPng } from "html-to-image";
 import { supabase } from "@/lib/supabaseClient";
 import { getIndividualProfile } from "@/lib/individualService";
 import { PVC_CARD_PRICE } from "@/lib/pvcCardOrder";
 import SmartCard, { CardDesignType } from "./SmartCard";
-import IndividualPrivacyModal from "./components/IndividualPrivacyModal";
+import CardPinModal from "./components/CardPinModal";
 
 function isSet(val?: string | null): boolean {
   if (!val) return false;
@@ -44,7 +45,7 @@ export default function CardSection() {
   const [downloading, setDownloading] = useState(false);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
   const [scale, setScale] = useState(1);
-  const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
+  const [isCardPinOpen, setIsCardPinOpen] = useState(false);
 
   const cardRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -406,6 +407,21 @@ export default function CardSection() {
           <ExternalLink className="h-3.5 w-3.5 shrink-0" />
           <span className="truncate">Public Page</span>
         </Link>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (!hasValidId) {
+              showNotice("No SutraNet ID found for card security settings.");
+              return;
+            }
+            setIsCardPinOpen(true);
+          }}
+          className="col-span-2 flex items-center justify-center gap-1.5 border border-neutral-300 bg-neutral-50 hover:bg-neutral-900 text-neutral-900 hover:text-white py-2.5 px-3 text-[11px] font-mono font-semibold uppercase transition-colors shadow-xs cursor-pointer rounded-xs"
+        >
+          <Shield className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">Card Security &amp; 6-Digit PIN</span>
+        </button>
       </div>
 
       {/* 🔔 Status hint explaining why card download is locked */}
@@ -424,9 +440,9 @@ export default function CardSection() {
         </p>
       )}
 
-      <IndividualPrivacyModal
-        isOpen={isPrivacyOpen}
-        onClose={() => setIsPrivacyOpen(false)}
+      <CardPinModal
+        isOpen={isCardPinOpen}
+        onClose={() => setIsCardPinOpen(false)}
         profileId={kagazId}
       />
     </div>

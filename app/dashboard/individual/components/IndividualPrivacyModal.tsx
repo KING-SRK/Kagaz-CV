@@ -1,4 +1,3 @@
-// app/dashboard/individual/components/IndividualPrivacyModal.tsx
 "use client";
 
 import { useState, useEffect } from "react";
@@ -178,7 +177,6 @@ const VISIBILITY_GROUPS: {
   },
 ];
 
-// প্রতিটি ফিল্ডে আসল ডাটা আছে কি না তা চেক করার ফাংশন
 function computeFilledFields(
   profile: Record<string, unknown>,
 ): Record<keyof IndividualVisibility, boolean> {
@@ -297,7 +295,9 @@ export default function IndividualPrivacyModal({
       const column = isUuid(profileId) ? "id" : "kagaz_id";
       const { data, error } = await supabase
         .from("profiles")
-        .select("*, profile_education(id, degree)")
+        .select(
+          "id, kagaz_id, email, phone, address_line, city, state, pincode, country, bio, dob, gender, blood_group, nationality, languages, skills, interests, experience, projects, certifications, achievements, references_list, family, social_links, career_preferences, public_visibility, profile_education(id, degree)",
+        )
         .eq(column, profileId)
         .maybeSingle();
 
@@ -322,7 +322,7 @@ export default function IndividualPrivacyModal({
       setLoading(false);
     }
 
-    fetchVisibility();
+    void fetchVisibility();
   }, [isOpen, profileId]);
 
   const handleToggle = (key: keyof IndividualVisibility) => {
@@ -387,6 +387,7 @@ export default function IndividualPrivacyModal({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1.5 text-neutral-500 hover:text-neutral-950 hover:bg-neutral-200 rounded-xs transition-colors cursor-pointer shrink-0"
           >
@@ -459,7 +460,6 @@ export default function IndividualPrivacyModal({
                           </p>
                         </div>
 
-                        {/* Toggle Switch */}
                         <button
                           type="button"
                           role="switch"
