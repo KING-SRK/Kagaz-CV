@@ -17,12 +17,18 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   profileId: string;
+  onLockChange?: (locked: boolean) => void;
 }
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export default function CardPinModal({ isOpen, onClose, profileId }: Props) {
+export default function CardPinModal({
+  isOpen,
+  onClose,
+  profileId,
+  onLockChange,
+}: Props) {
   const [loading, setLoading] = useState(true);
   const [profileEmail, setProfileEmail] = useState("");
   const [cardLocked, setCardLocked] = useState(false);
@@ -74,19 +80,21 @@ export default function CardPinModal({ isOpen, onClose, profileId }: Props) {
       if (error) {
         setErrorMsg(error.message);
       } else if (data) {
+        const locked = Boolean(data.is_card_locked);
         setProfileEmail(
           String(data.email || "")
             .trim()
             .toLowerCase(),
         );
-        setCardLocked(Boolean(data.is_card_locked));
+        setCardLocked(locked);
         setHasCardPin(Boolean(data.card_pin_hash));
+        onLockChange?.(locked);
       }
       setLoading(false);
     }
 
     void loadCardSecurity();
-  }, [isOpen, profileId]);
+  }, [isOpen, profileId, onLockChange]);
 
   const handleToggleLock = async () => {
     if (!profileId) return;
@@ -116,6 +124,7 @@ export default function CardPinModal({ isOpen, onClose, profileId }: Props) {
     }
 
     setCardLocked(nextLocked);
+    onLockChange?.(nextLocked);
     setNotice(
       nextLocked
         ? "Card locked. Visitors will need your 6-digit Card PIN."

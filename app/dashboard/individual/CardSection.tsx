@@ -46,6 +46,7 @@ export default function CardSection() {
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
   const [scale, setScale] = useState(1);
   const [isCardPinOpen, setIsCardPinOpen] = useState(false);
+  const [isCardLocked, setIsCardLocked] = useState(false);
 
   const cardRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -144,6 +145,9 @@ export default function CardSection() {
 
       if (data) {
         setKagazId(data.kagaz_id || "");
+        setIsCardLocked(
+          Boolean((data as { is_card_locked?: boolean }).is_card_locked),
+        );
 
         const primaryLoc = data.profile_locations?.[0];
         const formattedAddress =
@@ -166,13 +170,14 @@ export default function CardSection() {
         const { data: directData } = await supabase
           .from("profiles")
           .select(
-            "id, kagaz_id, full_name, phone, role, avatar_url, title, dob, gender, address_line, city, state",
+            "id, kagaz_id, full_name, phone, role, avatar_url, title, dob, gender, address_line, city, state, is_card_locked",
           )
           .or(`id.eq.${activeId},kagaz_id.eq.${activeId}`)
           .maybeSingle();
 
         if (directData) {
           setKagazId(directData.kagaz_id || "");
+          setIsCardLocked(Boolean(directData.is_card_locked));
 
           const fallbackAddress =
             directData.city && directData.state
@@ -196,7 +201,7 @@ export default function CardSection() {
       }
     }
 
-    fetchData();
+    void fetchData();
 
     const handleCardUpdate = (e: Event) => {
       const customEvent = e as CustomEvent;
@@ -417,10 +422,18 @@ export default function CardSection() {
             }
             setIsCardPinOpen(true);
           }}
-          className="col-span-2 flex items-center justify-center gap-1.5 border border-neutral-300 bg-neutral-50 hover:bg-neutral-900 text-neutral-900 hover:text-white py-2.5 px-3 text-[11px] font-mono font-semibold uppercase transition-colors shadow-xs cursor-pointer rounded-xs"
+          className={`col-span-2 flex items-center justify-center gap-1.5 border py-2.5 px-3 text-[11px] font-mono font-semibold uppercase transition-colors shadow-xs cursor-pointer rounded-xs ${
+            isCardLocked
+              ? "border-amber-500 bg-amber-950 text-amber-100 hover:bg-amber-900"
+              : "border-emerald-700 bg-emerald-950 text-emerald-100 hover:bg-emerald-900"
+          }`}
         >
           <Shield className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">Card Security &amp; 6-Digit PIN</span>
+          <span className="truncate">
+            {isCardLocked
+              ? "Card Locked • 6-Digit PIN"
+              : "Card Security & 6-Digit PIN"}
+          </span>
         </button>
       </div>
 
@@ -444,6 +457,7 @@ export default function CardSection() {
         isOpen={isCardPinOpen}
         onClose={() => setIsCardPinOpen(false)}
         profileId={kagazId}
+        onLockChange={(locked) => setIsCardLocked(locked)}
       />
     </div>
   );
